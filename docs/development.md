@@ -81,7 +81,7 @@ Use only GORM APIs, so a migration works with every GORM driver.
 Only the GORM driver in [`internal/db/driver`](../internal/db/driver/) knows the database engine.
 
 Never change, reorder, or remove a migration that a release contains.
-Migrations have no rollback functions. To recover from a failed migration or return to an earlier release, restore the database copy from before the deployment. The earlier binary rejects the migrated schema.
+Migrations have no rollback functions. Fix a defective migration with a new migration.
 
 `make test` fails when a model changes without a migration.
 The unit fixtures build every database through the migrations and then validate it against the current models.
