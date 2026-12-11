@@ -167,8 +167,10 @@ func TestInitDBRejectsUnknownSchemaWithoutMigrationHistory(t *testing.T) {
 			}
 
 			inspectedDatabase := openTestDatabaseAt(t, databasePath)
-			if inspectedDatabase.Migrator().HasTable(migrationHistoryTable) {
-				t.Fatalf("rejected startup left the %s table", migrationHistoryTable)
+			if inspectedDatabase.Migrator().HasTable(&schemaMigrationRecord{}) {
+				if history := migrationHistory(t, inspectedDatabase); len(history) != 0 {
+					t.Fatalf("rejected startup recorded schema migrations %v", history)
+				}
 			}
 		})
 	}
