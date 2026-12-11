@@ -111,6 +111,53 @@ The active [ISSUES.md](ISSUES.md) file contains current work.
 
 ## Improvements
 
+- [x] [I011] (P1) Apply schema migrations before the server starts
+  Goal:
+  Pingwin can start a new release on a database that contains data and keep all data.
+  The v1.2.0 deployment stopped because startup did not apply the I010 schema changes.
+  An operator applied these schema changes manually on the production database.
+  Requirements:
+  - Use `github.com/go-gormigrate/gormigrate/v2` to apply schema migrations.
+  - Keep the migration history in the `schema_migrations` table.
+  - Use one sequence of schema migrations for all databases.
+  - The first schema migration must make the v1.2.0 baseline schema from frozen model copies.
+  - If the database has the baseline tables, validate that the database schema is equal to the baseline schema.
+  - Apply each schema migration that the migration history does not contain.
+  - Apply these schema migrations in one transaction before a listener opens.
+  - Then validate that the database schema is equal to the current schema and the migration history table.
+  - If a schema migration or the schema validation gives an error, stop startup with a contextual error.
+  - Give each schema migration an ID with the `YYYYMMDDHHMM_description` format.
+  - After a release contains a schema migration, do not change, move, or remove that schema migration.
+  - Use frozen local model types in each schema migration.
+  - Use GORM `Migrator` methods for schema changes.
+  - Use structured GORM queries for data changes.
+  - Do not add rollback functions.
+  - To go back to an earlier release, use the database copy from before the deployment.
+  - Add the schema migration in the same change as the model change.
+  - When all deployments record a schema migration, you can move the baseline schema to that schema migration.
+  - Then remove the earlier schema migrations.
+  Deliverables:
+  - The migration runner, the baseline schema migration, and the changed `InitDB` sequence in `internal/db`.
+  - Unit tests for the runner, the baseline schema migration, and the schema validation.
+  - The schema migration procedure in `docs/development.md`.
+  - The changed schema rules in `ARCHITECTURE.md` and `docs/configuration.md`.
+  Validation:
+  - Verify that an empty database gets the current schema through the schema migrations.
+  - Verify that a v1.2.0 database without a migration history gets a migration history.
+  - Verify that this database keeps its notifications and attachments.
+  - Verify that a database with an unknown schema stops startup.
+  - Verify that a test schema migration adds a column and a unique index and keeps the test rows.
+  - Verify that a schema migration with an error changes no data.
+  - Verify that the empty-database test gives an error when a model changes without a schema migration.
+  - Run `make ci`.
+  Validation: The `internal/db` unit tests use an empty database and a v1.2.0 database without a migration history.
+  Validation: The unit tests also use three unknown schemas, a test schema migration, and a schema migration with an error.
+  Validation: A test model change without a schema migration caused errors in the `internal/db` unit tests.
+  Validation: A one-time check built the v1.2.0 binary and the new binary. The v1.2.0 binary made a new database.
+  Validation: The new binary started on that database two times. Each time, `/healthz` returned HTTP 200.
+  Validation: The v1.2.0 binary then rejected the migrated database.
+  Validation: `make ci` passed with 100.0% Go statement coverage.
+
 - [x] [I003] (P1) Standardize HTTP health at `/healthz`.
 
 

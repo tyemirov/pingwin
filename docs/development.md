@@ -52,6 +52,38 @@ The reusable notification worker comes from `github.com/tyemirov/utils/scheduler
 Its repository and dispatcher interfaces permit reuse in other binaries.
 The [delivery guide](smtp_delivery_plan.md) describes the Pingwin adapter and protocol tests.
 
+## Schema migrations
+
+Server startup applies schema migrations before any listener opens.
+[`gormigrate`](https://github.com/go-gormigrate/gormigrate) runs the registered list in [`internal/db/schema_migrations.go`](../internal/db/schema_migrations.go) inside one GORM transaction.
+The `schema_migrations` table records the ID of each applied migration, so a migration runs once per database.
+After the migrations, startup validates every table, column, and index against the current models.
+A failed migration or validation rolls back the transaction and stops startup.
+
+New and existing databases use the same migration list.
+The first migration, `202612100000_baseline_v1_2_0`, creates the frozen v1.2.0 schema from [`internal/db/baseline_schema.go`](../internal/db/baseline_schema.go) in an empty database.
+In a database without migration history, it validates that the tables match that baseline exactly and records it.
+
+When a change adds, removes, or renames a persisted field or index:
+
+1. Change the model.
+2. Append a migration to `schemaMigrations()` with an ID in the `YYYYMMDDHHMM_description` format.
+3. Inside the migration, declare frozen local structs with `TableName()` methods. Do not use the current model types.
+4. Change the schema through `transaction.Migrator()`, for example `AddColumn`, `CreateIndex`, `RenameColumn`, or `DropColumn`.
+5. Change data through structured GORM queries on the frozen structs. Do not write SQL.
+6. Add a unit test that seeds rows in the pre-migration shape and applies the migration. Check the rows and the new schema.
+
+Use the `transaction` argument for every statement in a migration.
+Never change, reorder, or remove a migration that a release contains.
+Migrations have no rollback functions. To return to an earlier release, restore the database copy from before the deployment, because the earlier binary rejects the migrated schema.
+
+`make test` fails when a model changes without a migration.
+The unit fixtures build every database through the migrations and then validate it against the current models.
+`TestSchemaMigrationsBuildTheCurrentModelSchema` also compares column types, nullability, defaults, indexes, and foreign keys with a schema built directly from the models.
+
+When every deployment has recorded a migration, a maintainer can move the baseline to that migration.
+Replace the baseline structs with the schema at that point, give the baseline a new ID, and remove the earlier migrations.
+
 ## Issue maintenance
 
 The [active tracker](../.mprlab/ISSUES.md) contains current work and recurring maintenance.

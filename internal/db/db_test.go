@@ -118,7 +118,7 @@ func TestValidateManagedSchema(t *testing.T) {
 		if err := sqlDatabase.Close(); err != nil {
 			t.Fatalf("close database: %v", err)
 		}
-		if err := migrateDatabaseSchema(database); err == nil || !strings.Contains(err.Error(), "inspect database schema") {
+		if err := migrateDatabaseSchema(database); err == nil || !strings.Contains(err.Error(), "apply schema migrations") {
 			t.Fatalf("migration table inspection error = %v", err)
 		}
 	})

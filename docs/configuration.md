@@ -147,8 +147,9 @@ The [managed tenant contract](multitenancy-plan.md) defines routes, storage, and
 
 Pingwin supports SQLite and one current schema.
 GORM is the database library, rather than a promise of other supported database engines.
-An empty database receives the managed schema at startup.
-A non-empty obsolete schema is rejected.
+Startup applies pending [schema migrations](development.md#schema-migrations) in one transaction, then validates the current schema.
+A database that the migrations cannot bring to the current schema is rejected.
+Take a copy of the database before you deploy a release with a new migration. The earlier release rejects the migrated schema.
 
 There is no backward compatibility layer for obsolete data, config keys, endpoints, users, or behavior.
 The [production recovery record](multitenancy-plan.md#production-data-conversion) documents the completed tenant restoration.

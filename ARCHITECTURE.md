@@ -6,8 +6,8 @@
 - The gRPC service uses port `50051`. The local HTTP API uses port `8081`.
 - Static browser assets run separately. Production declares GitHub Pages at `https://pingwin.mprlab.com`. Local development uses the ghttp container on port `8080` and the Pingwin HTTP API on port `8081`.
 - SQLite stores tenants, delivery profiles, API credential digests, notifications, attachments, SMTP sender domains, SMTP identities, and forwarding routes.
-- A new database can start with zero tenants. The server creates the exact managed schema for an empty database.
-- The server rejects a non-empty database that does not have the exact current schema.
+- A new database can start with zero tenants.
+- Server startup applies pending [schema migrations](docs/development.md#schema-migrations) in one transaction and records them in the `schema_migrations` table. It then rejects any database that does not have the exact current schema.
 - Tenant configuration changes take effect from the database without a service restart.
 
 ## Ownership and Authentication
@@ -92,7 +92,7 @@
 - Runtime configuration and `.mprlab/deploy/resources.yml` contain no tenant definitions, tenant provider values, or global gRPC token.
 - `.mprlab/deploy/resources.yml` is the versionless production declaration.
 - The obsolete conversion command and package have been removed after authorized tenant recovery.
-- Server startup creates the current schema for an empty database and rejects an obsolete non-empty schema.
+- Server startup applies the registered schema migrations to every database. It validates the exact current schema before any listener opens.
 - The [production recovery record](docs/multitenancy-plan.md#production-data-conversion) preserves owner assignments, acceptance evidence, and operational limits.
 
 ## Provider Delivery History
