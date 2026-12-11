@@ -6,19 +6,29 @@ import (
 	"context"
 	"errors"
 	"net"
-	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
+	"github.com/tyemirov/pingwin/internal/db/dbtest"
 	"github.com/tyemirov/pingwin/internal/smtpidentity"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
-func TestIntegrationSMTPSubmissionRetriesAuthenticationAfterSQLiteReadLock(t *testing.T) {
-	database, repository, identity, password := newSMTPAuthIdentity(t, "_txlock=exclusive")
+var errStorageUnavailable = errors.New("storage temporarily unavailable")
+
+func TestIntegrationSMTPSubmissionRetriesAuthenticationAfterStorageRecovers(t *testing.T) {
+	database, repository, identity, password := newSMTPAuthIdentity(t)
+	var storageUnavailable atomic.Bool
+	err := database.Callback().Query().Before("gorm:query").Register("pingwin:auth_storage_unavailable", func(tx *gorm.DB) {
+		if storageUnavailable.Load() {
+			tx.AddError(errStorageUnavailable)
+		}
+	})
+	if err != nil {
+		t.Fatalf("register storage failure: %v", err)
+	}
 	fixture := newSMTPIntegrationFixture(t, func(config *Config) {
 		config.Authenticator = repository
 		config.AuthFailureLimit = 2
@@ -29,12 +39,7 @@ func TestIntegrationSMTPSubmissionRetriesAuthenticationAfterSQLiteReadLock(t *te
 	client.send(t, "AUTH PLAIN "+plainAuthPayload(identity.Username, "wrong-password"))
 	client.expectCode(t, "535")
 
-	lock := database.Begin()
-	if lock.Error != nil {
-		t.Fatalf("acquire exclusive SQLite lock: %v", lock.Error)
-	}
-	defer lock.Rollback()
-
+	storageUnavailable.Store(true)
 	for attempt := 0; attempt < 3; attempt++ {
 		client.send(t, "AUTH PLAIN "+plainAuthPayload(identity.Username, password))
 		client.expectCode(t, "454 4.7.0 ")
@@ -42,15 +47,30 @@ func TestIntegrationSMTPSubmissionRetriesAuthenticationAfterSQLiteReadLock(t *te
 	client.send(t, "MAIL FROM:<alice@example.com>")
 	client.expectCode(t, "530")
 
-	if err := lock.Rollback().Error; err != nil {
-		t.Fatalf("release exclusive SQLite lock: %v", err)
-	}
+	storageUnavailable.Store(false)
 	client.send(t, "AUTH PLAIN "+plainAuthPayload(identity.Username, password))
 	client.expectCode(t, "235")
 }
 
-func TestIntegrationSMTPSubmissionAuthenticatesWhileSQLiteWriterIsLocked(t *testing.T) {
-	database, repository, identity, password := newSMTPAuthIdentity(t, "_pragma=journal_mode(WAL)")
+func TestIntegrationSMTPSubmissionAuthenticatesWhenUsageWriteFails(t *testing.T) {
+	database, repository, identity, password := newSMTPAuthIdentity(t)
+	var usageWriteFails atomic.Bool
+	usageWriteFails.Store(true)
+	failWrite := func(tx *gorm.DB) {
+		if usageWriteFails.Load() {
+			tx.AddError(errStorageUnavailable)
+		}
+	}
+	callbacks := database.Callback()
+	for _, registerErr := range []error{
+		callbacks.Create().Before("gorm:create").Register("pingwin:usage_write_failure", failWrite),
+		callbacks.Update().Before("gorm:update").Register("pingwin:usage_write_failure", failWrite),
+		callbacks.Delete().Before("gorm:delete").Register("pingwin:usage_write_failure", failWrite),
+	} {
+		if registerErr != nil {
+			t.Fatalf("register write failure: %v", registerErr)
+		}
+	}
 	type usageResult struct {
 		usedAt time.Time
 		err    error
@@ -68,29 +88,16 @@ func TestIntegrationSMTPSubmissionAuthenticatesWhileSQLiteWriterIsLocked(t *test
 	defer client.close()
 	client.expectCode(t, "220")
 
-	lock := database.Begin()
-	if lock.Error != nil {
-		t.Fatalf("start SQLite writer: %v", lock.Error)
-	}
-	defer lock.Rollback()
-	if err := lock.Model(&smtpidentity.Identity{}).
-		Where(&smtpidentity.Identity{ID: identity.ID}).
-		Update("updated_at", time.Now().UTC()).Error; err != nil {
-		t.Fatalf("hold SQLite writer lock: %v", err)
-	}
-
 	client.send(t, "AUTH PLAIN "+plainAuthPayload(identity.Username, password))
 	client.expectCode(t, "235")
 	client.send(t, "MAIL FROM:<alice@example.com>")
 	client.expectCode(t, "250")
 	failedUsage := receiveWithin(t, usage)
-	if failedUsage.err == nil || !strings.Contains(failedUsage.err.Error(), "SQLITE_BUSY") {
-		t.Fatalf("expected SQLite contention while writing use, got %v", failedUsage.err)
+	if !errors.Is(failedUsage.err, errStorageUnavailable) {
+		t.Fatalf("expected usage write failure, got %v", failedUsage.err)
 	}
 
-	if err := lock.Rollback().Error; err != nil {
-		t.Fatalf("release SQLite writer lock: %v", err)
-	}
+	usageWriteFails.Store(false)
 	nextClient := fixture.dial(t)
 	defer nextClient.close()
 	nextClient.expectCode(t, "220")
@@ -99,7 +106,7 @@ func TestIntegrationSMTPSubmissionAuthenticatesWhileSQLiteWriterIsLocked(t *test
 
 	recordedUsage := receiveWithin(t, usage)
 	if recordedUsage.err != nil {
-		t.Fatalf("record use after lock release: %v", recordedUsage.err)
+		t.Fatalf("record use after storage recovery: %v", recordedUsage.err)
 	}
 	var stored smtpidentity.Identity
 	if err := database.Where(&smtpidentity.Identity{ID: identity.ID}).First(&stored).Error; err != nil {
@@ -126,10 +133,10 @@ func TestIntegrationSMTPSubmissionReturns454WhenAuthorizationReadFails(t *testin
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			database, repository, identity, password := newSMTPAuthIdentity(t, "_pragma=journal_mode(WAL)")
+			database, repository, identity, password := newSMTPAuthIdentity(t)
 			err := database.Callback().Query().Before("gorm:query").Register("pingwin:auth_read_error", func(tx *gorm.DB) {
 				if testCase.match(tx.Statement) {
-					tx.AddError(errors.New("storage temporarily unavailable"))
+					tx.AddError(errStorageUnavailable)
 				}
 			})
 			if err != nil {
@@ -172,25 +179,10 @@ func newSMTPIntegrationFixture(t *testing.T, mutate func(*Config)) *smtpServerFi
 	})
 }
 
-func newSMTPAuthIdentity(t *testing.T, sqliteOptions string) (*gorm.DB, *smtpidentity.Repository, smtpidentity.PublicIdentity, string) {
+func newSMTPAuthIdentity(t *testing.T) (*gorm.DB, *smtpidentity.Repository, smtpidentity.PublicIdentity, string) {
 	t.Helper()
 
-	databasePath := filepath.Join(t.TempDir(), "auth.db")
-	database, err := gorm.Open(sqlite.Open(databasePath+"?_pragma=busy_timeout(0)&"+sqliteOptions), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		t.Fatalf("open GORM database: %v", err)
-	}
-	handle, err := database.DB()
-	if err != nil {
-		t.Fatalf("get database lifecycle handle: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := handle.Close(); err != nil {
-			t.Errorf("close database: %v", err)
-		}
-	})
+	database := dbtest.Open(t)
 	if err := database.AutoMigrate(&smtpidentity.SenderDomain{}, &smtpidentity.Identity{}, &smtpidentity.ForwardRecipient{}); err != nil {
 		t.Fatalf("migrate SMTP identity models: %v", err)
 	}

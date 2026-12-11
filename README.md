@@ -115,7 +115,7 @@ The [API guide](docs/api.md) contains CLI examples, complete `grpcurl` commands,
 
 ## Development
 
-The Go backend uses GORM for database access with SQLite as its driver.
+The Go backend accesses the database only through GORM. Only the GORM driver in [`internal/db/driver`](internal/db/driver/) depends on the database engine.
 The browser uses ES modules, Alpine.js, and `mpr-ui`.
 Run local validation through the repository Makefile. See [GitHub automation](.github/AUTOMATION.md).
 

@@ -17,6 +17,23 @@ Use semantic versioning (SemVer) exclusively for independently released shared l
 A release that includes an application uses CalVer even when it contains library code.
 Repository-specific release policies must preserve these requirements.
 
+**Mandatory semantic identity**
+
+Identify every version, recipe, configuration, artifact, record, cache entry, and evidence item by semantic values, such as names, version strings, stable record IDs, and the descriptive fields they represent.
+
+- Never use a hash, digest, checksum, or fingerprint as an identity, version marker, cache key, idempotency key, compatibility check, or evidence reference.
+- Never derive an opaque marker from content or source files to detect a change. When behavior or output changes, change its semantic version.
+- A security protocol can require a cryptographic operation, such as password or access-token storage, a message signature, or TLS. Keep each such value inside that security boundary.
+
+**Mandatory service startup**
+
+A service starts and serves requests when a dependency is unavailable, reports a different version, or fails a compatibility check.
+
+- Never stop a process or refuse to start because of the state, version, or identity of a dependency.
+- When a dependency fails, fail each affected operation with an error that names the dependency and the cause. Other operations continue.
+- Connect to a dependency when an operation needs it, and connect again after a failure.
+- This requirement does not permit silent fallbacks or swallowed errors.
+
 ## Repository Policy Sections
 
 Governor generates this core policy and the product and deployment guides from shared templates and optional `.mprlab/POLICY.REPOSITORY.md` sections.
@@ -54,7 +71,16 @@ Unknown local sections extend this core policy. The repository source requires u
 
 ## Database Access
 
-See the mandatory database requirements above. Add repository-specific database details through `.mprlab/POLICY.REPOSITORY.md` under this heading.
+See the mandatory database requirements above.
+
+- Use GORM for all database access. Use only GORM APIs that every GORM driver supports.
+- Keep all code that is specific to the database engine in the GORM driver package `internal/db/driver`.
+- Do not name a database engine or use its special behavior in other code, tests, or documentation.
+- Import a GORM driver and use `gorm.Open` only in `internal/db/driver`. Tests open each database through `internal/db/dbtest`.
+- To change the database engine, change only `internal/db/driver`.
+- Do not depend on schema rollback in a transaction, index name scope, engine tables, or special database locations.
+- List the engine module path prefixes in `internal/db/driver/engine_modules.txt`.
+- The contract test in `tests/config` enforces this boundary.
 
 ## Test-Driven Development
 
@@ -141,8 +167,8 @@ Reproduce suspected defects and cover untested expected behavior before closure.
 
 ## Validation
 
-Tests provide implementation evidence. Task completion also requires applicable independent reviews, authorization, and selected CI gates.
-The repository policy owns CI selection. Global instructions own final-CI timing.
+Tests provide implementation evidence. Task completion also requires the applicable [independent reviews](#independent-review), authorization, and selected CI gates.
+The repository policy owns CI selection and final-CI timing.
 
 - Use repository-native test targets and the smallest meaningful scope for the changed contract.
 - Preserve the failing test and its passing result after the change.
@@ -153,7 +179,7 @@ The repository policy owns CI selection. Global instructions own final-CI timing
 - Reuse passing results while the tested state remains unchanged, regardless of whether they ran locally or in CI.
 - Run full CI when the user explicitly selects it or the repository policy requires it. A repository requirement counts as explicit selection.
 - Read any Repository CI Requirements section in this policy when selecting CI. Maintain that local section in `.mprlab/POLICY.REPOSITORY.md` so shared validation rules continue to receive updates.
-- Run selected full CI at the final checkpoint after all other authorized work, review findings, acceptance checks, and documentation are complete.
+- Only the primary agent initiates selected full CI. Run it once at the final checkpoint after all other authorized work, review findings, acceptance checks, and documentation are complete.
 - Use equivalent successful pull-request CI when it supplies all selected checks. Wait for the selected gate before merge or completion.
 - When the user prohibits full CI, finish the authorized work with focused checks and report the omitted run. Apply the prohibition to commands, wrappers, delegated work, and actions that trigger CI automatically. If a separate delivery control requires a passing result and none applies, keep its gated delivery pending.
 - Use focused checks to correct failures. Repeat selected full CI only at the next final checkpoint after corrections and all other work are complete.
@@ -161,6 +187,26 @@ The repository policy owns CI selection. Global instructions own final-CI timing
 - For documentation and governance, use the applicable document, schema, and normalizer contract checks and review changed prose.
 - When a change needs real browser, service, or CLI evidence, select a focused boundary check for the task. Record the contract and result separately from routine unit validation.
 - For read-only work, report source facts and existing test evidence and run only checks necessary for the requested analysis.
+
+## Independent Review
+
+An independent review is a review by a separate agent that did not produce the reviewed work.
+Self-review does not satisfy independence.
+Use a read-only reviewer, such as the shared architect role or a read-only built-in subagent of the host.
+
+Obtain an independent review at these checkpoints:
+
+- Before you implement a material shared-contract change, a security-boundary change, a consequential data migration, or a hard-to-reverse design decision, draft the plan and obtain a review of that plan.
+- When an unexplained error recurs after a proposed fix, obtain a review of the evidence and the failure hypothesis before another speculative fix. Use deterministic recovery when the cause is known.
+- After implementation and focused checks, obtain a review of material shared-contract changes, security-boundary changes, consequential data migrations, and specific failure scenarios that available evidence cannot settle.
+
+A material change alters behavior, data meaning, authorization, or an ownership boundary that other components depend on.
+An equivalent wording change or a move of unchanged instructions does not make a change material.
+Task duration alone does not require review.
+
+- Give the reviewer the plan, the failure evidence, or the completed change, and the applicable instructions.
+- Resolve actionable findings before the selected final CI gate. Report the review and its result with the task result.
+- When the host cannot run a separate agent, keep the review pending and report the missing capability until the review runs or the user changes the requirement.
 
 ## Documentation Language
 

@@ -2,7 +2,7 @@
 
 ## Service settings
 
-Pingwin stores service settings in YAML and tenant settings in SQLite.
+Pingwin stores service settings in YAML and tenant settings in its database.
 The local template is [`configs/config.pingwin.yml`](../configs/config.pingwin.yml).
 Compose mounts that template at `/config/config.yml`.
 Native startup reads `configs/config.yml` first, then `/config/config.yml`.
@@ -19,7 +19,7 @@ Create private inputs with the [local setup procedure](getting-started.md#prepar
 
 | Input | Purpose |
 | --- | --- |
-| `DATABASE_PATH` | SQLite file path. |
+| `DATABASE_PATH` | Database location that the GORM driver opens. |
 | `MASTER_ENCRYPTION_KEY` | Hex-encoded 32-byte key for provider secrets and SMTP identity passwords. |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARN`, or `ERROR`. |
 | `MAX_RETRIES`, `RETRY_INTERVAL_SEC` | Worker retry limit and scan interval. |
@@ -145,10 +145,11 @@ The [managed tenant contract](multitenancy-plan.md) defines routes, storage, and
 
 ## Current schema
 
-Pingwin supports SQLite and one current schema.
-GORM is the database library, rather than a promise of other supported database engines.
-An empty database receives the managed schema at startup.
-A non-empty obsolete schema is rejected.
+Pingwin has one current schema and accesses the database only through GORM.
+Changing the database engine changes only the GORM driver in [`internal/db/driver`](../internal/db/driver/).
+Startup applies pending [schema migrations](development.md#schema-migrations) in one transaction, then validates the current schema.
+A database that the migrations cannot bring to the current schema is rejected.
+Take a copy of the database before you deploy a release with a new migration. The earlier release rejects the migrated schema.
 
 There is no backward compatibility layer for obsolete data, config keys, endpoints, users, or behavior.
 The [production recovery record](multitenancy-plan.md#production-data-conversion) documents the completed tenant restoration.

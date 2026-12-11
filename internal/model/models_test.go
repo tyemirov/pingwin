@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
+	"github.com/tyemirov/pingwin/internal/db/dbtest"
 	"gorm.io/gorm"
 )
 
@@ -509,11 +509,7 @@ func TestDatabaseHelpersReturnStorageErrors(t *testing.T) {
 func openModelTestDatabase(t *testing.T) *gorm.DB {
 	t.Helper()
 
-	databaseName := time.Now().UTC().Format("20060102150405.000000000")
-	database, openError := gorm.Open(sqlite.Open("file:"+databaseName+"?mode=memory&cache=shared"), &gorm.Config{})
-	if openError != nil {
-		t.Fatalf("open database error: %v", openError)
-	}
+	database := dbtest.Open(t)
 	if migrateError := database.AutoMigrate(&Notification{}, &NotificationAttachment{}); migrateError != nil {
 		t.Fatalf("migration error: %v", migrateError)
 	}

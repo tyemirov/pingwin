@@ -50,7 +50,7 @@ The November 12 activation is recorded below. Use this checklist when changing p
 5. Publish new `_pingwin-challenge` TXT records and relay SPF records for each sender domain.
 6. Preserve deployment owner `pinguin` and retire `mprlab-pinguin-runtime/pinguin-api` before the replacement starts.
 7. Preserve volume `mprlab-nginx-gateway_pinguin-data`, the database path, and the encryption key.
-8. Stop the previous runtime before the new runtime opens the same SQLite database.
+8. Stop the previous runtime before the new runtime opens the same database.
 9. Run `make deploy`. Then complete public acceptance.
 
 The local Compose volume declaration keeps its existing `pinguin-data` identity.

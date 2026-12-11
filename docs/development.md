@@ -3,7 +3,7 @@
 ## Toolchain
 
 The Go module requires Go 1.25.4 or later.
-The backend uses SQLite through GORM.
+The backend accesses its database only through GORM.
 The browser uses ES modules, Alpine.js, and `mpr-ui`.
 The repository uses its Makefile for local automation.
 
@@ -28,7 +28,7 @@ The CLI and doctor build commands are in the [API](api.md) and [configuration](c
 | `make lint` | Analyze Go code and tests with go vet, staticcheck, and ineffassign. |
 | `make test` or `make test-unit` | Run the in-process Go suite with controlled dependencies. |
 | `make test-coverage` | Run the unit suite and require 100% Go statement coverage. |
-| `make test-integration` | Run the separately selected CLI, service, SQLite contention, and Gateway integration checks. |
+| `make test-integration` | Run the separately selected CLI, service, database contention, and Gateway integration checks. |
 | `make test-image` | Build the production image and verify the server, doctor, and current executable set. |
 | `make test-frontend` | Run the Playwright browser suite. |
 | `make test-shared-ui` | Run focused shared-library candidate scenarios. |
@@ -38,7 +38,10 @@ The CLI and doctor build commands are in the [API](api.md) and [configuration](c
 | `make test-delivery-frontend` | Run delivery-history and affected navigation browser scenarios. |
 | `make ci` | Run Go format checks, analysis, and the unit coverage gate. |
 
-The unit suite uses in-process protocol peers, HTTP recorders, and isolated in-memory SQLite fixtures.
+The unit suite uses in-process protocol peers, HTTP recorders, and isolated database fixtures.
+Tests open each database through [`internal/db/dbtest`](../internal/db/dbtest/).
+A contract test in `tests/config` rejects engine module imports, GORM driver imports, and `gorm.Open` uses outside the GORM driver.
+The GORM driver lists its engine module path prefixes in [`internal/db/driver/engine_modules.txt`](../internal/db/driver/engine_modules.txt).
 Put Go integration cases in files with the `integration` build tag and use the `TestIntegration` prefix for their test functions.
 Select those checks when a change needs evidence from real component interactions.
 
@@ -51,6 +54,41 @@ The [shared UI migration](mpr-ui-migration.md) explains pinned candidate qualifi
 The reusable notification worker comes from `github.com/tyemirov/utils/scheduler`.
 Its repository and dispatcher interfaces permit reuse in other binaries.
 The [delivery guide](smtp_delivery_plan.md) describes the Pingwin adapter and protocol tests.
+
+## Schema migrations
+
+Server startup applies schema migrations before any listener opens.
+[`gormigrate`](https://github.com/go-gormigrate/gormigrate) runs the registered list in [`internal/db/schema_migrations.go`](../internal/db/schema_migrations.go) inside one GORM transaction.
+The `schema_migrations` table records the ID of each applied migration, so a migration runs once per database.
+After the migrations, startup validates every table, column, and index against the current models.
+A failed migration or validation stops startup, and the failed migration is not recorded.
+
+New and existing databases use the same migration list.
+The first migration, `202612100000_baseline_v1_2_0`, creates the frozen v1.2.0 schema from [`internal/db/baseline_schema.go`](../internal/db/baseline_schema.go) in an empty database.
+In a database without migration history, it validates that the tables match that baseline exactly and records it.
+
+When a change adds, removes, or renames a persisted field or index:
+
+1. Change the model.
+2. Append a migration to `schemaMigrations()` with an ID in the `YYYYMMDDHHMM_description` format.
+3. Inside the migration, declare frozen local structs with `TableName()` methods. Do not use the current model types.
+4. Change the schema through `transaction.Migrator()`, for example `AddColumn`, `CreateIndex`, `RenameColumn`, or `DropColumn`.
+5. Change data through structured GORM queries on the frozen structs. Do not write SQL.
+6. Add a unit test that seeds rows in the pre-migration shape and applies the migration. Check the rows and the new schema.
+
+Use the `transaction` argument for every statement in a migration.
+Use only GORM APIs, so a migration works with every GORM driver.
+Only the GORM driver in [`internal/db/driver`](../internal/db/driver/) knows the database engine.
+
+Never change, reorder, or remove a migration that a release contains.
+Migrations have no rollback functions. To recover from a failed migration or return to an earlier release, restore the database copy from before the deployment. The earlier binary rejects the migrated schema.
+
+`make test` fails when a model changes without a migration.
+The unit fixtures build every database through the migrations and then validate it against the current models.
+`TestSchemaMigrationsBuildTheCurrentModelSchema` also compares column types, nullability, defaults, indexes, and foreign keys with a schema built directly from the models.
+
+When every deployment has recorded a migration, a maintainer can move the baseline to that migration.
+Replace the baseline structs with the schema at that point, give the baseline a new ID, and remove the earlier migrations.
 
 ## Issue maintenance
 

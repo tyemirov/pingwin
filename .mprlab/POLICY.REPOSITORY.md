@@ -26,6 +26,19 @@ Apply this section to deployment or publication work for a browser frontend.
 - Verify publication through the public website and `/.mprlab-release.json`.
 - Run the Governor check after each selected manifest change and before each release, publish, or deploy operation.
 
+## Database Access
+
+See the mandatory database requirements above.
+
+- Use GORM for all database access. Use only GORM APIs that every GORM driver supports.
+- Keep all code that is specific to the database engine in the GORM driver package `internal/db/driver`.
+- Do not name a database engine or use its special behavior in other code, tests, or documentation.
+- Import a GORM driver and use `gorm.Open` only in `internal/db/driver`. Tests open each database through `internal/db/dbtest`.
+- To change the database engine, change only `internal/db/driver`.
+- Do not depend on schema rollback in a transaction, index name scope, engine tables, or special database locations.
+- List the engine module path prefixes in `internal/db/driver/engine_modules.txt`.
+- The contract test in `tests/config` enforces this boundary.
+
 ## Repository Guide Requirements
 
 These guides retain repository-specific product or operational contracts.

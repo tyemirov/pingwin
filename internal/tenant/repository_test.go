@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
+	"github.com/tyemirov/pingwin/internal/db/dbtest"
 	"github.com/tyemirov/pingwin/internal/model"
 	"github.com/tyemirov/pingwin/internal/smtpidentity"
 	"gorm.io/gorm"
@@ -857,21 +857,7 @@ func deleteTenantSMS(t *testing.T, database *gorm.DB, tenantID string) {
 
 func newTenantTestDatabase(t *testing.T) *gorm.DB {
 	t.Helper()
-	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open database: %v", err)
-	}
-	databaseHandle, handleErr := database.DB()
-	if handleErr != nil {
-		t.Fatalf("database handle: %v", handleErr)
-	}
-	databaseHandle.SetMaxOpenConns(1)
-	t.Cleanup(func() {
-		if closeErr := databaseHandle.Close(); closeErr != nil {
-			t.Errorf("close database: %v", closeErr)
-		}
-	})
-	return database
+	return dbtest.Open(t)
 }
 
 func newRepositoryTestFixture(t *testing.T) (*Repository, *gorm.DB) {
