@@ -138,3 +138,22 @@ func TestSendNotificationWithoutKeySendsEachRequest(t *testing.T) {
 		t.Fatalf("expected two emails, got %d", sender.callCount)
 	}
 }
+
+func TestSendNotificationReportsStorageFailures(t *testing.T) {
+	database := openIsolatedDatabase(t)
+	sender := &reentrantEmailSender{onSend: func() {
+		if err := database.Migrator().DropTable(&model.NotificationAttachment{}, &model.Notification{}); err != nil {
+			t.Fatalf("schema removal error: %v", err)
+		}
+	}}
+	serviceInstance := newIdempotencyTestService(database, sender)
+	if _, err := serviceInstance.SendNotification(tenantContext(), keyedEmailRequest(t, "body", "job-1")); err == nil {
+		t.Fatalf("expected dispatch result storage error")
+	}
+	if _, err := serviceInstance.SendNotification(tenantContext(), keyedEmailRequest(t, "body", "job-2")); err == nil {
+		t.Fatalf("expected reservation storage error")
+	}
+	if sender.callCount != 1 {
+		t.Fatalf("expected one email, got %d", sender.callCount)
+	}
+}

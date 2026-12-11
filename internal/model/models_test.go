@@ -552,3 +552,36 @@ func closeModelDatabase(t *testing.T, database *gorm.DB) {
 		t.Fatalf("close database: %v", closeErr)
 	}
 }
+
+func TestGetNotificationByIdempotencyKey(t *testing.T) {
+	database := openModelTestDatabase(t)
+	request, err := NewNotificationRequest(NotificationEmail, "user@example.com", "subject", "body", nil, nil)
+	if err != nil {
+		t.Fatalf("request error: %v", err)
+	}
+	unkeyed := NewNotification("notif-unkeyed", "tenant-a", request)
+	if unkeyed.IdempotencyKey != nil {
+		t.Fatalf("expected unkeyed notification")
+	}
+	keyedRequest, err := request.WithIdempotencyKey("job-1")
+	if err != nil {
+		t.Fatalf("key error: %v", err)
+	}
+	keyed := NewNotification("notif-keyed", "tenant-a", keyedRequest)
+	for _, record := range []*Notification{&unkeyed, &keyed} {
+		if createErr := CreateNotification(context.Background(), database, record); createErr != nil {
+			t.Fatalf("create error: %v", createErr)
+		}
+	}
+	found, err := GetNotificationByIdempotencyKey(context.Background(), database, "tenant-a", "job-1")
+	if err != nil || found.NotificationID != "notif-keyed" || found.RequestDigest != request.Digest() {
+		t.Fatalf("expected keyed notification, got %+v (%v)", found, err)
+	}
+	if _, err := GetNotificationByIdempotencyKey(context.Background(), database, "tenant-b", "job-1"); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("expected tenant-scoped miss, got %v", err)
+	}
+	duplicate := NewNotification("notif-duplicate", "tenant-a", keyedRequest)
+	if err := CreateNotification(context.Background(), database, &duplicate); err == nil {
+		t.Fatalf("expected unique key violation")
+	}
+}

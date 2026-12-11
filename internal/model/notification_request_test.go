@@ -269,3 +269,24 @@ func TestNotificationRequestIdempotencyKey(t *testing.T) {
 		t.Fatalf("expected digest to change with the message")
 	}
 }
+
+func TestNotificationRequestDigestCoversScheduleAndAttachments(t *testing.T) {
+	scheduled := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	attachment := []EmailAttachment{{Filename: "a.txt", ContentType: "text/plain", Data: []byte("a")}}
+	base, err := NewNotificationRequest(NotificationEmail, "user@example.com", "subject", "body", &scheduled, attachment)
+	if err != nil {
+		t.Fatalf("request error: %v", err)
+	}
+	otherAttachment, err := NewNotificationRequest(NotificationEmail, "user@example.com", "subject", "body", &scheduled, []EmailAttachment{{Filename: "a.txt", ContentType: "text/plain", Data: []byte("b")}})
+	if err != nil {
+		t.Fatalf("request error: %v", err)
+	}
+	later := scheduled.Add(time.Minute)
+	otherSchedule, err := NewNotificationRequest(NotificationEmail, "user@example.com", "subject", "body", &later, attachment)
+	if err != nil {
+		t.Fatalf("request error: %v", err)
+	}
+	if base.Digest() == otherAttachment.Digest() || base.Digest() == otherSchedule.Digest() {
+		t.Fatalf("expected digest to change with attachments and schedule")
+	}
+}

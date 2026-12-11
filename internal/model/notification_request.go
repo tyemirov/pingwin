@@ -2,8 +2,8 @@ package model
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -104,30 +104,30 @@ func (request NotificationRequest) idempotencyKeyPointer() *string {
 	return &key
 }
 
-type notificationRequestDigestPayload struct {
-	NotificationType NotificationType  `json:"notification_type"`
-	Recipient        string            `json:"recipient"`
-	Subject          string            `json:"subject"`
-	Message          string            `json:"message"`
-	ScheduledFor     *time.Time        `json:"scheduled_for"`
-	Attachments      []EmailAttachment `json:"attachments"`
-}
-
 // Digest identifies the normalized request content, excluding the idempotency key.
 func (request NotificationRequest) Digest() string {
-	encoded, err := json.Marshal(notificationRequestDigestPayload{
-		NotificationType: request.notificationType,
-		Recipient:        request.recipient,
-		Subject:          request.subject,
-		Message:          request.message,
-		ScheduledFor:     request.scheduledFor,
-		Attachments:      request.attachments,
-	})
-	if err != nil {
-		panic(fmt.Sprintf("notification request digest: %v", err))
+	hasher := sha256.New()
+	writeDigestField := func(value []byte) {
+		var length [8]byte
+		binary.BigEndian.PutUint64(length[:], uint64(len(value)))
+		hasher.Write(length[:])
+		hasher.Write(value)
 	}
-	sum := sha256.Sum256(encoded)
-	return hex.EncodeToString(sum[:])
+	writeDigestField([]byte(request.notificationType))
+	writeDigestField([]byte(request.recipient))
+	writeDigestField([]byte(request.subject))
+	writeDigestField([]byte(request.message))
+	scheduledFor := ""
+	if request.scheduledFor != nil {
+		scheduledFor = request.scheduledFor.UTC().Format(time.RFC3339Nano)
+	}
+	writeDigestField([]byte(scheduledFor))
+	for _, attachment := range request.attachments {
+		writeDigestField([]byte(attachment.Filename))
+		writeDigestField([]byte(attachment.ContentType))
+		writeDigestField(attachment.Data)
+	}
+	return hex.EncodeToString(hasher.Sum(nil))
 }
 
 // NotificationType returns the request notification type.
