@@ -7,6 +7,46 @@ The 2026-11-18 review restored all eight recurring maintenance entries.
 
 ## BugFixes
 
+- [ ] [B012] (P1) Start the server when the database is not available or its schema is not current
+  Goal:
+  The server starts and serves requests when the database is not available, a schema migration has an error, or the schema check finds a difference.
+  The mandatory service startup rule in `.mprlab/POLICY.md` requires this behavior.
+  At this time, the server stops when `db.InitDB` returns an error at startup.
+  Requirements:
+  - Remove the server stop that follows a `db.InitDB` error at startup.
+  - Apply the schema migrations and the schema check when an operation needs the database. Try again after each error.
+  - Until the schema check succeeds, each database operation gives an error that names the database and the cause.
+  - Operations that do not use the database continue.
+  - Do the schema check in the same transaction as the schema migrations. If the schema check finds a difference, roll back the transaction.
+  - Do not ignore errors. Do not use a fallback.
+  Deliverables:
+  - Changed server startup and database access code.
+  - Unit tests for a database that is not available, a schema migration with an error, and a schema difference.
+  - Changed documentation for server startup and schema migrations.
+  Validation:
+  - Before the change, a unit test shows that the server stops when the schema check finds a difference.
+  - After the change, the server starts, and each database operation gives an error that names the database and the cause.
+  - Get an independent review of the plan before you change the code.
+  - Run `make ci`.
+
+- [ ] [B013] (P2) Remove content digests from idempotency checks and cursors
+  Goal:
+  Pingwin does not use a hash or a digest as an identity, an idempotency key, or a compatibility check.
+  The mandatory semantic identity rule in `.mprlab/POLICY.md` requires this behavior.
+  Requirements:
+  - Compare the semantic request fields in place of the request digest for the tenant create idempotency record. The digest is in `internal/httpapi/tenant_handler.go` and `internal/tenant/repository.go`.
+  - Compare the semantic request fields in place of `NotificationRequest.Digest` for the notification idempotency record.
+  - Use semantic values in place of the digest in `cursorBinding` in `internal/delivery/delivery.go`.
+  - Keep the API key secret digest and the SMTP identity password HMAC. These values stay in a security boundary.
+  - Examine `digestForLogging` in `cmd/server/main.go`. Replace it if a log reader uses it as an identity.
+  - Change each persisted table through a schema migration.
+  Deliverables:
+  - Changed idempotency and cursor code, schema migrations, and tests.
+  Validation:
+  - Verify that only code in a security boundary makes a hash or a digest to compare values.
+  - Get an independent review of the plan before you change the code.
+  - Run `make ci`.
+
 ## Improvements
 
 ## Maintenance
