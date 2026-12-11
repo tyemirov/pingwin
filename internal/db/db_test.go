@@ -56,7 +56,7 @@ func (migrator failingSchemaMigrator) GetIndexes(interface{}) ([]gorm.Index, err
 func TestInitDBCreatesSchema(t *testing.T) {
 	t.Helper()
 
-	database := newMemoryDatabase(t)
+	database := newMigratedDatabase(t)
 
 	notification := model.Notification{
 		TenantID:         dbTestTenantID,
@@ -101,7 +101,7 @@ func TestInitDBCreatesSchema(t *testing.T) {
 
 func TestValidateManagedSchema(t *testing.T) {
 	t.Run("current schema", func(t *testing.T) {
-		database := newMemoryDatabase(t)
+		database := newMigratedDatabase(t)
 		if err := migrateDatabaseSchema(database); err != nil {
 			t.Fatalf("inspect current schema: %v", err)
 		}
@@ -110,7 +110,7 @@ func TestValidateManagedSchema(t *testing.T) {
 		}
 	})
 	t.Run("migration table inspection failure", func(t *testing.T) {
-		database := newMemoryDatabase(t)
+		database := newMigratedDatabase(t)
 		sqlDatabase, err := database.DB()
 		if err != nil {
 			t.Fatalf("database handle: %v", err)
@@ -123,7 +123,7 @@ func TestValidateManagedSchema(t *testing.T) {
 		}
 	})
 	t.Run("table inspection failure", func(t *testing.T) {
-		database := newMemoryDatabase(t)
+		database := newMigratedDatabase(t)
 		sqlDatabase, err := database.DB()
 		if err != nil {
 			t.Fatalf("database handle: %v", err)
@@ -136,7 +136,7 @@ func TestValidateManagedSchema(t *testing.T) {
 		}
 	})
 	t.Run("missing table", func(t *testing.T) {
-		database := newMemoryDatabase(t)
+		database := newMigratedDatabase(t)
 		if err := database.Migrator().DropTable(&tenant.Tenant{}); err != nil {
 			t.Fatalf("drop tenant table: %v", err)
 		}
@@ -145,7 +145,7 @@ func TestValidateManagedSchema(t *testing.T) {
 		}
 	})
 	t.Run("extra table", func(t *testing.T) {
-		database := newMemoryDatabase(t)
+		database := newMigratedDatabase(t)
 		if err := database.Migrator().CreateTable(&extraApplicationTable{}); err != nil {
 			t.Fatalf("create extra table: %v", err)
 		}
@@ -154,7 +154,7 @@ func TestValidateManagedSchema(t *testing.T) {
 		}
 	})
 	t.Run("extra column", func(t *testing.T) {
-		database := newMemoryDatabase(t)
+		database := newMigratedDatabase(t)
 		if err := database.AutoMigrate(&tenantWithExtraColumn{}); err != nil {
 			t.Fatalf("add extra tenant column: %v", err)
 		}
@@ -163,7 +163,7 @@ func TestValidateManagedSchema(t *testing.T) {
 		}
 	})
 	t.Run("missing expected column", func(t *testing.T) {
-		database := newMemoryDatabase(t)
+		database := newMigratedDatabase(t)
 		if err := database.Migrator().RenameColumn(&tenant.Tenant{}, "support_email", "unexpected"); err != nil {
 			t.Fatalf("rename tenant column: %v", err)
 		}
@@ -172,7 +172,7 @@ func TestValidateManagedSchema(t *testing.T) {
 		}
 	})
 	t.Run("missing index count", func(t *testing.T) {
-		database := newMemoryDatabase(t)
+		database := newMigratedDatabase(t)
 		if err := database.Migrator().DropIndex(&tenant.Tenant{}, "idx_tenants_owner_user_id"); err != nil {
 			t.Fatalf("drop tenant index: %v", err)
 		}
@@ -181,7 +181,7 @@ func TestValidateManagedSchema(t *testing.T) {
 		}
 	})
 	t.Run("missing expected index", func(t *testing.T) {
-		database := newMemoryDatabase(t)
+		database := newMigratedDatabase(t)
 		if err := database.Migrator().RenameIndex(&tenant.Tenant{}, "idx_tenants_owner_user_id", "idx_unexpected"); err != nil {
 			t.Fatalf("rename tenant index: %v", err)
 		}
@@ -190,14 +190,14 @@ func TestValidateManagedSchema(t *testing.T) {
 		}
 	})
 	t.Run("schema parse failure", func(t *testing.T) {
-		database := newMemoryDatabase(t)
+		database := newMigratedDatabase(t)
 		err := validateDatabaseSchemaWithModels(database, database.Migrator(), map[string]struct{}{}, []interface{}{make(chan int)})
 		if err == nil || !strings.Contains(err.Error(), "parse managed schema") {
 			t.Fatalf("schema parse error = %v", err)
 		}
 	})
 	t.Run("column inspection failure", func(t *testing.T) {
-		database := newMemoryDatabase(t)
+		database := newMigratedDatabase(t)
 		err := validateDatabaseSchemaWithModels(
 			database,
 			failingSchemaMigrator{Migrator: database.Migrator(), columnErr: errors.New("column inspection blocked")},
@@ -209,7 +209,7 @@ func TestValidateManagedSchema(t *testing.T) {
 		}
 	})
 	t.Run("index inspection failure", func(t *testing.T) {
-		database := newMemoryDatabase(t)
+		database := newMigratedDatabase(t)
 		err := validateDatabaseSchemaWithModels(
 			database,
 			failingSchemaMigrator{Migrator: database.Migrator(), indexErr: errors.New("index inspection blocked")},
@@ -220,20 +220,6 @@ func TestValidateManagedSchema(t *testing.T) {
 			t.Fatalf("index inspection error = %v", err)
 		}
 	})
-}
-
-func TestSQLiteDSNAppendsPragmas(t *testing.T) {
-	t.Helper()
-
-	plainDSN := sqliteDSN("pingwin.db")
-	if plainDSN != "pingwin.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)" {
-		t.Fatalf("unexpected SQLite driver configuration %s", plainDSN)
-	}
-
-	existingQueryDSN := sqliteDSN("file:pingwin.db?cache=shared")
-	if existingQueryDSN != "file:pingwin.db?cache=shared&_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)" {
-		t.Fatalf("unexpected SQLite driver configuration %s", existingQueryDSN)
-	}
 }
 
 func TestInitDBCreatesMissingDirectories(t *testing.T) {
@@ -287,7 +273,7 @@ func TestInitDBReportsOpenOrMigrationFailure(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{}))
 	_, initError := InitDB(t.TempDir(), logger)
 	if initError == nil {
-		t.Fatalf("expected sqlite open or migration error for directory path")
+		t.Fatalf("expected database open or migration error for directory path")
 	}
 
 	originalMigrate := migrateDatabaseSchema
@@ -347,21 +333,12 @@ func TestSlogGormLoggerOmitsInterpolatedSQLValues(t *testing.T) {
 	}
 }
 
-func newMemoryDatabase(t *testing.T) *gorm.DB {
+func newMigratedDatabase(t *testing.T) *gorm.DB {
 	t.Helper()
-	database, err := InitDB(":memory:", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	database, err := InitDB(newTestDatabaseLocation(t), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
-		t.Fatalf("initialize in-memory database: %v", err)
+		t.Fatalf("initialize test database: %v", err)
 	}
-	handle, err := database.DB()
-	if err != nil {
-		t.Fatalf("get database lifecycle handle: %v", err)
-	}
-	handle.SetMaxOpenConns(1)
-	t.Cleanup(func() {
-		if err := handle.Close(); err != nil {
-			t.Errorf("close database: %v", err)
-		}
-	})
+	t.Cleanup(func() { closeTestDatabase(t, database) })
 	return database
 }

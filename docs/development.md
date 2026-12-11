@@ -3,7 +3,7 @@
 ## Toolchain
 
 The Go module requires Go 1.25.4 or later.
-The backend uses SQLite through GORM.
+The backend accesses its database only through GORM.
 The browser uses ES modules, Alpine.js, and `mpr-ui`.
 The repository uses its Makefile for local automation.
 
@@ -28,7 +28,7 @@ The CLI and doctor build commands are in the [API](api.md) and [configuration](c
 | `make lint` | Analyze Go code and tests with go vet, staticcheck, and ineffassign. |
 | `make test` or `make test-unit` | Run the in-process Go suite with controlled dependencies. |
 | `make test-coverage` | Run the unit suite and require 100% Go statement coverage. |
-| `make test-integration` | Run the separately selected CLI, service, SQLite contention, and Gateway integration checks. |
+| `make test-integration` | Run the separately selected CLI, service, database contention, and Gateway integration checks. |
 | `make test-image` | Build the production image and verify the server, doctor, and current executable set. |
 | `make test-frontend` | Run the Playwright browser suite. |
 | `make test-shared-ui` | Run focused shared-library candidate scenarios. |
@@ -38,7 +38,7 @@ The CLI and doctor build commands are in the [API](api.md) and [configuration](c
 | `make test-delivery-frontend` | Run delivery-history and affected navigation browser scenarios. |
 | `make ci` | Run Go format checks, analysis, and the unit coverage gate. |
 
-The unit suite uses in-process protocol peers, HTTP recorders, and isolated in-memory SQLite fixtures.
+The unit suite uses in-process protocol peers, HTTP recorders, and isolated database fixtures.
 Put Go integration cases in files with the `integration` build tag and use the `TestIntegration` prefix for their test functions.
 Select those checks when a change needs evidence from real component interactions.
 
@@ -58,7 +58,7 @@ Server startup applies schema migrations before any listener opens.
 [`gormigrate`](https://github.com/go-gormigrate/gormigrate) runs the registered list in [`internal/db/schema_migrations.go`](../internal/db/schema_migrations.go) inside one GORM transaction.
 The `schema_migrations` table records the ID of each applied migration, so a migration runs once per database.
 After the migrations, startup validates every table, column, and index against the current models.
-A failed migration or validation rolls back the transaction and stops startup.
+A failed migration or validation stops startup, and the failed migration is not recorded.
 
 New and existing databases use the same migration list.
 The first migration, `202612100000_baseline_v1_2_0`, creates the frozen v1.2.0 schema from [`internal/db/baseline_schema.go`](../internal/db/baseline_schema.go) in an empty database.
@@ -74,8 +74,11 @@ When a change adds, removes, or renames a persisted field or index:
 6. Add a unit test that seeds rows in the pre-migration shape and applies the migration. Check the rows and the new schema.
 
 Use the `transaction` argument for every statement in a migration.
+Use only GORM APIs, so a migration works with every GORM driver.
+Only [`internal/db/driver.go`](../internal/db/driver.go) and its test helpers know the database engine.
+
 Never change, reorder, or remove a migration that a release contains.
-Migrations have no rollback functions. To return to an earlier release, restore the database copy from before the deployment, because the earlier binary rejects the migrated schema.
+Migrations have no rollback functions. To recover from a failed migration or return to an earlier release, restore the database copy from before the deployment. The earlier binary rejects the migrated schema.
 
 `make test` fails when a model changes without a migration.
 The unit fixtures build every database through the migrations and then validate it against the current models.

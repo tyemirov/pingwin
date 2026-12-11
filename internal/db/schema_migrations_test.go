@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -14,21 +13,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/go-gormigrate/gormigrate/v2"
 	"github.com/tyemirov/pingwin/internal/tenant"
 	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 )
 
 const (
 	testMigrationTenantID           = "tenant-migration"
 	testMigrationNotificationID     = "notification-migration"
 	testAddDeliveryChannelID        = "209901010000_test_add_delivery_channel"
-	testFailedDeliveryChannelID     = "209901010001_test_failed_delivery_channel"
+	testFailedDeliveryChannelID     = "209901010001_test_failed_subject_change"
 	testDeliveryChannelColumn       = "DeliveryChannel"
 	testDeliveryChannelIndex        = "idx_test_notification_tenant_delivery_channel"
 	testMigrationAttachmentFilename = "invoice.pdf"
+	testMigrationSubject            = "Invoice"
+	testFailedMigrationSubject      = "Changed by a failed migration"
 )
 
 var (
@@ -45,21 +44,6 @@ type notificationWithDeliveryChannel struct {
 
 func (notificationWithDeliveryChannel) TableName() string { return "notifications" }
 
-// duplicateIndexFirst and duplicateIndexSecond use one index name, which SQLite rejects for the second table.
-type duplicateIndexFirst struct {
-	ID   uint   `gorm:"primaryKey"`
-	Code string `gorm:"index:idx_test_duplicate"`
-}
-
-func (duplicateIndexFirst) TableName() string { return "duplicate_index_first" }
-
-type duplicateIndexSecond struct {
-	ID   uint   `gorm:"primaryKey"`
-	Code string `gorm:"index:idx_test_duplicate"`
-}
-
-func (duplicateIndexSecond) TableName() string { return "duplicate_index_second" }
-
 func addDeliveryChannelMigration() *gormigrate.Migration {
 	return &gormigrate.Migration{
 		ID: testAddDeliveryChannelID,
@@ -72,11 +56,16 @@ func addDeliveryChannelMigration() *gormigrate.Migration {
 	}
 }
 
-func failedDeliveryChannelMigration() *gormigrate.Migration {
+// failedSubjectMigration changes notification data and then fails.
+func failedSubjectMigration() *gormigrate.Migration {
 	return &gormigrate.Migration{
 		ID: testFailedDeliveryChannelID,
 		Migrate: func(transaction *gorm.DB) error {
-			if err := transaction.Migrator().AddColumn(&notificationWithDeliveryChannel{}, testDeliveryChannelColumn); err != nil {
+			err := transaction.
+				Model(&baselineNotification{}).
+				Where(&baselineNotification{TenantID: testMigrationTenantID}).
+				Updates(&baselineNotification{Subject: testFailedMigrationSubject}).Error
+			if err != nil {
 				return err
 			}
 			return errTestMigrationBlocked
@@ -85,8 +74,12 @@ func failedDeliveryChannelMigration() *gormigrate.Migration {
 }
 
 func TestSchemaMigrationsBuildTheCurrentModelSchema(t *testing.T) {
-	migratedDatabase := newMemoryDatabase(t)
-	modelDatabase := openTestDatabase(t, ":memory:")
+	migratedDatabase, err := InitDB(newTestDatabaseLocation(t), discardLogger())
+	if err != nil {
+		t.Fatalf("initialize database through schema migrations: %v", err)
+	}
+	t.Cleanup(func() { closeTestDatabase(t, migratedDatabase) })
+	modelDatabase := openTestDatabase(t)
 	if err := modelDatabase.AutoMigrate(currentModels()...); err != nil {
 		t.Fatalf("create schema from current models: %v", err)
 	}
@@ -117,8 +110,8 @@ func TestSchemaMigrationIDsAreOrderedAndUnique(t *testing.T) {
 }
 
 func TestInitDBAdoptsBaselineDatabaseWithoutMigrationHistory(t *testing.T) {
-	databasePath := filepath.Join(t.TempDir(), "pingwin.db")
-	baselineDatabase := openTestDatabase(t, databasePath)
+	databasePath := newTestDatabaseLocation(t)
+	baselineDatabase := openTestDatabaseAt(t, databasePath)
 	if err := baselineDatabase.AutoMigrate(baselineModels()...); err != nil {
 		t.Fatalf("create v1.2.0 baseline schema: %v", err)
 	}
@@ -161,19 +154,19 @@ func TestInitDBRejectsUnknownSchemaWithoutMigrationHistory(t *testing.T) {
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			databasePath := filepath.Join(t.TempDir(), "pingwin.db")
-			unknownDatabase := openTestDatabase(t, databasePath)
+			databasePath := newTestDatabaseLocation(t)
+			unknownDatabase := openTestDatabaseAt(t, databasePath)
 			if err := unknownDatabase.AutoMigrate(testCase.models...); err != nil {
 				t.Fatalf("create unknown schema: %v", err)
 			}
 			closeTestDatabase(t, unknownDatabase)
 
 			_, err := InitDB(databasePath, discardLogger())
-			if err == nil || !strings.Contains(err.Error(), "validate baseline schema") || !strings.Contains(err.Error(), testCase.expectedError) {
+			if err == nil || !strings.Contains(err.Error(), "schema migration "+baselineMigrationID) || !strings.Contains(err.Error(), testCase.expectedError) {
 				t.Fatalf("start on unknown schema error = %v, want %q", err, testCase.expectedError)
 			}
 
-			inspectedDatabase := openTestDatabase(t, databasePath)
+			inspectedDatabase := openTestDatabaseAt(t, databasePath)
 			if inspectedDatabase.Migrator().HasTable(migrationHistoryTable) {
 				t.Fatalf("rejected startup left the %s table", migrationHistoryTable)
 			}
@@ -182,7 +175,7 @@ func TestInitDBRejectsUnknownSchemaWithoutMigrationHistory(t *testing.T) {
 }
 
 func TestSchemaMigrationAddsColumnAndUniqueIndexAndKeepsRows(t *testing.T) {
-	database := openTestDatabase(t, ":memory:")
+	database := openTestDatabase(t)
 	if err := applySchemaMigrations(database, schemaMigrations()); err != nil {
 		t.Fatalf("apply baseline schema migration: %v", err)
 	}
@@ -210,20 +203,17 @@ func TestSchemaMigrationAddsColumnAndUniqueIndexAndKeepsRows(t *testing.T) {
 }
 
 func TestFailedSchemaMigrationChangesNoData(t *testing.T) {
-	database := openTestDatabase(t, ":memory:")
+	database := openTestDatabase(t)
 	if err := applySchemaMigrations(database, schemaMigrations()); err != nil {
 		t.Fatalf("apply baseline schema migration: %v", err)
 	}
 	seedBaselineRows(t, database)
 
-	err := applySchemaMigrations(database, append(schemaMigrations(), failedDeliveryChannelMigration()))
-	if !errors.Is(err, errTestMigrationBlocked) || !strings.Contains(err.Error(), "apply schema migrations") {
+	err := applySchemaMigrations(database, append(schemaMigrations(), failedSubjectMigration()))
+	if !errors.Is(err, errTestMigrationBlocked) || !strings.Contains(err.Error(), "apply schema migrations: schema migration "+testFailedDeliveryChannelID) {
 		t.Fatalf("failed schema migration error = %v", err)
 	}
 
-	if database.Migrator().HasColumn(&notificationWithDeliveryChannel{}, testDeliveryChannelColumn) {
-		t.Fatalf("failed schema migration kept %s", testDeliveryChannelColumn)
-	}
 	if history := migrationHistory(t, database); !slices.Equal(history, registeredMigrationIDs()) {
 		t.Fatalf("migration history = %v, want %v", history, registeredMigrationIDs())
 	}
@@ -231,7 +221,7 @@ func TestFailedSchemaMigrationChangesNoData(t *testing.T) {
 }
 
 func TestModelChangeWithoutSchemaMigrationStopsStartup(t *testing.T) {
-	database := openTestDatabase(t, ":memory:")
+	database := openTestDatabase(t)
 	changedModels := make([]interface{}, 0, len(managedSchemaModels()))
 	for _, schemaModel := range managedSchemaModels() {
 		if _, isTenant := schemaModel.(*tenant.Tenant); isTenant {
@@ -246,22 +236,13 @@ func TestModelChangeWithoutSchemaMigrationStopsStartup(t *testing.T) {
 	}
 }
 
-func TestBaselineSchemaMigrationReportsFailures(t *testing.T) {
-	t.Run("table inspection failure", func(t *testing.T) {
-		database := openTestDatabase(t, ":memory:")
-		closeTestDatabase(t, database)
-		err := baselineSchemaMigration(baselineModels())(database)
-		if err == nil || !strings.Contains(err.Error(), "inspect database schema") {
-			t.Fatalf("baseline table inspection error = %v", err)
-		}
-	})
-	t.Run("schema creation failure", func(t *testing.T) {
-		database := openTestDatabase(t, ":memory:")
-		err := baselineSchemaMigration([]interface{}{&duplicateIndexFirst{}, &duplicateIndexSecond{}})(database)
-		if err == nil || !strings.Contains(err.Error(), "create baseline schema") {
-			t.Fatalf("baseline creation error = %v", err)
-		}
-	})
+func TestBaselineSchemaMigrationReportsTableInspectionFailure(t *testing.T) {
+	database := openTestDatabase(t)
+	closeTestDatabase(t, database)
+	err := baselineSchemaMigration(baselineModels())(database)
+	if err == nil || !strings.Contains(err.Error(), "inspect database schema") {
+		t.Fatalf("baseline table inspection error = %v", err)
+	}
 }
 
 func seedBaselineRows(t *testing.T, database *gorm.DB) {
@@ -283,7 +264,7 @@ func seedBaselineRows(t *testing.T, database *gorm.DB) {
 		NotificationID:   testMigrationNotificationID,
 		NotificationType: "email",
 		Recipient:        "user@example.com",
-		Subject:          "Invoice",
+		Subject:          testMigrationSubject,
 		Message:          "Body",
 		Status:           "sent",
 		CreatedAt:        createdAt,
@@ -320,7 +301,7 @@ func assertBaselineRowsKept(t *testing.T, database *gorm.DB) {
 	if err != nil {
 		t.Fatalf("load seeded notification: %v", err)
 	}
-	if notificationRow.Subject != "Invoice" || notificationRow.Status != "sent" {
+	if notificationRow.Subject != testMigrationSubject || notificationRow.Status != "sent" {
 		t.Fatalf("seeded notification changed: %+v", notificationRow)
 	}
 	if len(notificationRow.Attachments) != 1 {
@@ -403,32 +384,6 @@ func describeSchema(t *testing.T, database *gorm.DB, models []interface{}) []str
 	}
 	sort.Strings(description)
 	return description
-}
-
-func openTestDatabase(t *testing.T, databasePath string) *gorm.DB {
-	t.Helper()
-	database, err := gorm.Open(sqlite.Open(sqliteDSN(databasePath)), &gorm.Config{Logger: gormlogger.Discard})
-	if err != nil {
-		t.Fatalf("open test database: %v", err)
-	}
-	handle, err := database.DB()
-	if err != nil {
-		t.Fatalf("get test database handle: %v", err)
-	}
-	handle.SetMaxOpenConns(1)
-	t.Cleanup(func() { _ = handle.Close() })
-	return database
-}
-
-func closeTestDatabase(t *testing.T, database *gorm.DB) {
-	t.Helper()
-	handle, err := database.DB()
-	if err != nil {
-		t.Fatalf("get test database handle: %v", err)
-	}
-	if err := handle.Close(); err != nil {
-		t.Fatalf("close test database: %v", err)
-	}
 }
 
 func discardLogger() *slog.Logger {

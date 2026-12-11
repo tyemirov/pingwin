@@ -156,6 +156,8 @@ The active [ISSUES.md](ISSUES.md) file contains current work.
   Validation: A one-time check built the v1.2.0 binary and the new binary. The v1.2.0 binary made a new database.
   Validation: The new binary started on that database two times. Each time, `/healthz` returned HTTP 200.
   Validation: The v1.2.0 binary then rejected the migrated database.
+  Validation: The schema migration code and its tests use only GORM behavior.
+  Validation: Only `internal/db/driver.go` and `internal/db/driver_test.go` contain code for the database engine.
   Validation: `make ci` passed with 100.0% Go statement coverage.
 
 - [x] [I003] (P1) Standardize HTTP health at `/healthz`.

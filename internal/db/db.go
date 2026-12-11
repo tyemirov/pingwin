@@ -4,12 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/tyemirov/pingwin/internal/model"
 	"github.com/tyemirov/pingwin/internal/smtpidentity"
 	"github.com/tyemirov/pingwin/internal/tenant"
@@ -17,29 +13,13 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-const (
-	sqliteBusyTimeoutMilliseconds = 10000
-	sqliteJournalMode             = "WAL"
-	sqlitePragmaQueryKey          = "_pragma"
-	sqliteSequenceTable           = "sqlite_sequence"
-)
-
+// InitDB opens the database, applies pending schema migrations, and validates the current schema.
 func InitDB(dbPath string, logger *slog.Logger) (*gorm.DB, error) {
-	logger.Info("Initializing SQLite DB", "path", dbPath)
+	logger.Info("Initializing database", "path", dbPath)
 
-	directory := filepath.Dir(dbPath)
-	if directory != "." && directory != "" {
-		if err := os.MkdirAll(directory, 0o755); err != nil {
-			return nil, fmt.Errorf("create database directory failed: %w", err)
-		}
-	}
-
-	gormLogger := &slogGormLogger{logger: logger}
-	database, err := gorm.Open(sqlite.Open(sqliteDSN(dbPath)), &gorm.Config{
-		Logger: gormLogger,
-	})
+	database, err := openDatabase(dbPath, &slogGormLogger{logger: logger})
 	if err != nil {
-		return nil, fmt.Errorf("open sqlite failed: %w", err)
+		return nil, err
 	}
 
 	if err := migrateDatabaseSchema(database); err != nil {
@@ -47,22 +27,6 @@ func InitDB(dbPath string, logger *slog.Logger) (*gorm.DB, error) {
 	}
 
 	return database, nil
-}
-
-func sqliteDSN(dbPath string) string {
-	separator := "?"
-	if strings.Contains(dbPath, "?") {
-		separator = "&"
-	}
-	return fmt.Sprintf(
-		"%s%s%s=busy_timeout(%d)&%s=journal_mode(%s)",
-		dbPath,
-		separator,
-		sqlitePragmaQueryKey,
-		sqliteBusyTimeoutMilliseconds,
-		sqlitePragmaQueryKey,
-		sqliteJournalMode,
-	)
 }
 
 var migrateDatabaseSchema = func(database *gorm.DB) error {
@@ -108,7 +72,7 @@ func databaseTables(database *gorm.DB) (map[string]struct{}, error) {
 	}
 	tables := make(map[string]struct{}, len(tableNames))
 	for _, tableName := range tableNames {
-		if tableName != sqliteSequenceTable {
+		if _, driverOwned := driverOwnedTables[tableName]; !driverOwned {
 			tables[tableName] = struct{}{}
 		}
 	}
@@ -153,7 +117,7 @@ func validateDatabaseSchemaWithModels(database *gorm.DB, migrator gorm.Migrator,
 		}
 		actualIndexNames := make(map[string]struct{}, len(actualIndexes))
 		for _, index := range actualIndexes {
-			if !strings.HasPrefix(index.Name(), "sqlite_autoindex_") {
+			if isPrimaryKey, _ := index.PrimaryKey(); !isPrimaryKey {
 				actualIndexNames[index.Name()] = struct{}{}
 			}
 		}

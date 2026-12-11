@@ -5,8 +5,9 @@
 - Pingwin runs a gRPC notification service and an optional Gin HTTP API in one Go process.
 - The gRPC service uses port `50051`. The local HTTP API uses port `8081`.
 - Static browser assets run separately. Production declares GitHub Pages at `https://pingwin.mprlab.com`. Local development uses the ghttp container on port `8080` and the Pingwin HTTP API on port `8081`.
-- SQLite stores tenants, delivery profiles, API credential digests, notifications, attachments, SMTP sender domains, SMTP identities, and forwarding routes.
+- The database stores tenants, delivery profiles, API credential digests, notifications, attachments, SMTP sender domains, SMTP identities, and forwarding routes.
 - A new database can start with zero tenants.
+- Pingwin accesses the database only through GORM. Only the GORM driver in `internal/db/driver.go` depends on the database engine.
 - Server startup applies pending [schema migrations](docs/development.md#schema-migrations) in one transaction and records them in the `schema_migrations` table. It then rejects any database that does not have the exact current schema.
 - Tenant configuration changes take effect from the database without a service restart.
 
@@ -49,7 +50,7 @@
 - The gRPC API credential defines the tenant for each programmatic notification request.
 - The retry worker resolves fresh tenant provider data before each retry.
 - Email uses the tenant external SMTP profile. SMS uses the optional tenant Twilio profile.
-- Scheduled and errored notifications remain in SQLite for retry processing.
+- Scheduled and errored notifications remain in the database for retry processing.
 
 ## SMTP Submission and Forwarding
 

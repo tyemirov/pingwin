@@ -39,15 +39,9 @@ func baselineSchemaMigration(models []interface{}) gormigrate.MigrateFunc {
 		}
 		delete(tables, migrationHistoryTable)
 		if len(tables) == 0 {
-			if err := transaction.AutoMigrate(models...); err != nil {
-				return fmt.Errorf("create baseline schema: %w", err)
-			}
-			return nil
+			return transaction.AutoMigrate(models...)
 		}
-		if err := validateDatabaseSchemaWithModels(transaction, transaction.Migrator(), tables, models); err != nil {
-			return fmt.Errorf("validate baseline schema: %w", err)
-		}
-		return nil
+		return validateDatabaseSchemaWithModels(transaction, transaction.Migrator(), tables, models)
 	}
 }
 
@@ -70,11 +64,30 @@ func applySchemaMigrations(database *gorm.DB, migrations []*gormigrate.Migration
 			TableName:    migrationHistoryTable,
 			IDColumnName: migrationHistoryIDColumn,
 			IDColumnSize: migrationHistoryIDSize,
-		}, migrations)
+		}, withMigrationContext(migrations))
 		return runner.Migrate()
 	})
 	if err != nil {
 		return fmt.Errorf("apply schema migrations: %w", err)
 	}
 	return nil
+}
+
+// withMigrationContext adds the schema migration ID to each migration error.
+func withMigrationContext(migrations []*gormigrate.Migration) []*gormigrate.Migration {
+	wrapped := make([]*gormigrate.Migration, 0, len(migrations))
+	for _, migration := range migrations {
+		migrationID := migration.ID
+		migrate := migration.Migrate
+		wrapped = append(wrapped, &gormigrate.Migration{
+			ID: migrationID,
+			Migrate: func(transaction *gorm.DB) error {
+				if err := migrate(transaction); err != nil {
+					return fmt.Errorf("schema migration %s: %w", migrationID, err)
+				}
+				return nil
+			},
+		})
+	}
+	return wrapped
 }
