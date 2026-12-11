@@ -67,7 +67,7 @@ func inspectGORMContract(path string, source []byte) ([]string, error) {
 			return nil, err
 		}
 		switch importPath {
-		case "database/sql", "database/sql/driver", "github.com/glebarez/go-sqlite", "modernc.org/sqlite", "github.com/mattn/go-sqlite3":
+		case "database/sql", "database/sql/driver":
 			violations = append(violations, fileSet.Position(importSpec.Pos()).String()+": direct database API import")
 		}
 		if importPath != "gorm.io/gorm" && importPath != "gorm.io/gorm/clause" {
@@ -293,7 +293,7 @@ func TestGORMContractDetectsStatementBypasses(t *testing.T) {
 			}
 		})
 	}
-	for _, importPath := range []string{"database/sql", "database/sql/driver", "github.com/glebarez/go-sqlite", "modernc.org/sqlite"} {
+	for _, importPath := range []string{"database/sql", "database/sql/driver"} {
 		t.Run(importPath, func(t *testing.T) {
 			source := []byte("package fixture\nimport \"" + importPath + "\"")
 			violations, err := inspectGORMContract("fixture.go", source)

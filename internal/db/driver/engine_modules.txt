@@ -1,0 +1,5 @@
+# Module path prefixes of the database engine and its GORM driver.
+# Only the internal/db/driver package can import packages with these prefixes.
+# tests/config/driver_boundary_test.go reads this list. Change it when the database engine changes.
+github.com/glebarez/
+modernc.org/

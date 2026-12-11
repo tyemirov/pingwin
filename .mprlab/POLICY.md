@@ -54,7 +54,16 @@ Unknown local sections extend this core policy. The repository source requires u
 
 ## Database Access
 
-See the mandatory database requirements above. Add repository-specific database details through `.mprlab/POLICY.REPOSITORY.md` under this heading.
+See the mandatory database requirements above.
+
+- Use GORM for all database access. Use only GORM APIs that every GORM driver supports.
+- Keep all code that is specific to the database engine in the GORM driver package `internal/db/driver`.
+- Do not name a database engine or use its special behavior in other code, tests, or documentation.
+- Import a GORM driver and use `gorm.Open` only in `internal/db/driver`. Tests open each database through `internal/db/dbtest`.
+- To change the database engine, change only `internal/db/driver`.
+- Do not depend on schema rollback in a transaction, index name scope, engine tables, or special database locations.
+- List the engine module path prefixes in `internal/db/driver/engine_modules.txt`.
+- The contract test in `tests/config` enforces this boundary.
 
 ## Test-Driven Development
 

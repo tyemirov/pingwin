@@ -7,11 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
+	"log/slog"
+
+	"github.com/tyemirov/pingwin/internal/db/dbtest"
 	"github.com/tyemirov/pingwin/internal/model"
 	"github.com/tyemirov/utils/scheduler"
 	"gorm.io/gorm"
-	"log/slog"
 )
 
 func TestSendNotificationRespectsSchedule(t *testing.T) {
@@ -505,11 +506,7 @@ func mustNotificationRequest(
 func openIsolatedDatabase(t *testing.T) *gorm.DB {
 	t.Helper()
 
-	databaseName := time.Now().UTC().Format("20060102150405.000000000")
-	database, openError := gorm.Open(sqlite.Open("file:"+databaseName+"?mode=memory&cache=shared"), &gorm.Config{})
-	if openError != nil {
-		t.Fatalf("sqlite open error: %v", openError)
-	}
+	database := dbtest.Open(t)
 	if migrateError := database.AutoMigrate(&model.Notification{}, &model.NotificationAttachment{}); migrateError != nil {
 		t.Fatalf("migration error: %v", migrateError)
 	}

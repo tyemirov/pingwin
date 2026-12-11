@@ -10,14 +10,13 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
 	"github.com/tyemirov/pingwin/internal/config"
+	"github.com/tyemirov/pingwin/internal/db/dbtest"
 	"github.com/tyemirov/pingwin/internal/httpapi"
 	"github.com/tyemirov/pingwin/internal/model"
 	"github.com/tyemirov/pingwin/internal/service"
@@ -158,10 +157,7 @@ func TestIntegrationManagedTenantHTTPCreateAndList(t *testing.T) {
 
 func setupTestDB(t *testing.T) (*gorm.DB, *tenant.SecretKeeper) {
 	t.Helper()
-	database, openErr := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "test.db")), &gorm.Config{})
-	if openErr != nil {
-		t.Fatalf("open database: %v", openErr)
-	}
+	database := dbtest.Open(t)
 	if migrationErr := database.AutoMigrate(
 		&model.Notification{}, &model.NotificationAttachment{}, &tenant.Tenant{}, &tenant.EmailProfile{}, &tenant.SMSProfile{},
 		&tenant.APICredential{}, &tenant.IdempotencyRecord{}, &smtpidentity.SenderDomain{}, &smtpidentity.Identity{}, &smtpidentity.ForwardRecipient{},

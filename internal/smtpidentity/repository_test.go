@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
+	"github.com/tyemirov/pingwin/internal/db/dbtest"
 	"gorm.io/gorm"
 )
 
@@ -1189,20 +1189,7 @@ func newIdentityRepository(t *testing.T) (*testRepository, *gorm.DB) {
 
 func newIdentityDatabase(t *testing.T) *gorm.DB {
 	t.Helper()
-	database, databaseErr := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if databaseErr != nil {
-		t.Fatalf("open database: %v", databaseErr)
-	}
-	databaseHandle, handleErr := database.DB()
-	if handleErr != nil {
-		t.Fatalf("database handle: %v", handleErr)
-	}
-	databaseHandle.SetMaxOpenConns(1)
-	t.Cleanup(func() {
-		if closeErr := databaseHandle.Close(); closeErr != nil {
-			t.Errorf("close database: %v", closeErr)
-		}
-	})
+	database := dbtest.Open(t)
 	if migrateErr := database.AutoMigrate(&SenderDomain{}, &Identity{}, &ForwardRecipient{}); migrateErr != nil {
 		t.Fatalf("migrate database: %v", migrateErr)
 	}

@@ -14,7 +14,7 @@ The source implementation and automated acceptance suite are completed.
 
 ## Purpose
 
-Pingwin stores tenant definitions in SQLite.
+Pingwin stores tenant definitions in its database.
 The former YAML tenant contract is obsolete.
 
 The managed product lets an authenticated user create and manage tenant configuration in Pingwin.

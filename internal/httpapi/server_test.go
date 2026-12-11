@@ -13,15 +13,16 @@ import (
 	"testing"
 	"time"
 
+	"log/slog"
+
 	"github.com/gin-gonic/gin"
-	"github.com/glebarez/sqlite"
+	"github.com/tyemirov/pingwin/internal/db/dbtest"
 	"github.com/tyemirov/pingwin/internal/model"
 	"github.com/tyemirov/pingwin/internal/service"
 	"github.com/tyemirov/pingwin/internal/smtpidentity"
 	"github.com/tyemirov/pingwin/internal/tenant"
 	sessionvalidator "github.com/tyemirov/tauth/pkg/sessionvalidator"
 	"gorm.io/gorm"
-	"log/slog"
 )
 
 const (
@@ -1607,7 +1608,7 @@ func newTestHTTPServerWithSMTPIdentitiesValidatorAndResolverSeeded(t *testing.T,
 		&smtpidentity.Identity{},
 		&smtpidentity.ForwardRecipient{},
 	); err != nil {
-		t.Fatalf("migrate sqlite: %v", err)
+		t.Fatalf("migrate test database: %v", err)
 	}
 	seedManagedTenant(t, dbInstance, keeper, testTenantID, testOwnerID, "Test Tenant", "support@example.com")
 	if seedVerifiedDomain {
@@ -1664,7 +1665,7 @@ func newTestHTTPServerWithBrokenSMTPIdentitiesAndValidator(t *testing.T, validat
 	secretKey := strings.Repeat("a", 64)
 	dbInstance := newHTTPTestDatabase(t)
 	if err := dbInstance.AutoMigrate(&smtpidentity.SenderDomain{}, &smtpidentity.Identity{}, &smtpidentity.ForwardRecipient{}); err != nil {
-		t.Fatalf("migrate sqlite: %v", err)
+		t.Fatalf("migrate test database: %v", err)
 	}
 	seedHTTPAPISenderDomain(t, dbInstance, testTenantID, "example.com")
 	identityRepo, err := smtpidentity.NewRepository(dbInstance, secretKey)
@@ -1756,7 +1757,7 @@ func newSeededTenantRepository(t *testing.T, seeds []tenantSeed) *tenant.Reposit
 		&smtpidentity.Identity{},
 		&smtpidentity.ForwardRecipient{},
 	); err != nil {
-		t.Fatalf("migrate sqlite: %v", err)
+		t.Fatalf("migrate test database: %v", err)
 	}
 	for _, seed := range seeds {
 		seedManagedTenant(t, dbInstance, keeper, seed.id, seed.ownerUserID, seed.displayName, seed.supportEmail)
@@ -1766,21 +1767,7 @@ func newSeededTenantRepository(t *testing.T, seeds []tenantSeed) *tenant.Reposit
 
 func newHTTPTestDatabase(t *testing.T) *gorm.DB {
 	t.Helper()
-	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open SQLite test database: %v", err)
-	}
-	handle, err := database.DB()
-	if err != nil {
-		t.Fatalf("get SQLite test database handle: %v", err)
-	}
-	handle.SetMaxOpenConns(1)
-	t.Cleanup(func() {
-		if err := handle.Close(); err != nil {
-			t.Errorf("close SQLite test database: %v", err)
-		}
-	})
-	return database
+	return dbtest.Open(t)
 }
 
 func seedManagedTenant(t *testing.T, database *gorm.DB, keeper *tenant.SecretKeeper, tenantID, ownerUserID, displayName, supportEmail string) {

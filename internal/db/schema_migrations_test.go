@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/go-gormigrate/gormigrate/v2"
+	"github.com/tyemirov/pingwin/internal/db/dbtest"
 	"github.com/tyemirov/pingwin/internal/tenant"
 	"gorm.io/gorm"
 )
@@ -74,12 +75,12 @@ func failedSubjectMigration() *gormigrate.Migration {
 }
 
 func TestSchemaMigrationsBuildTheCurrentModelSchema(t *testing.T) {
-	migratedDatabase, err := InitDB(newTestDatabaseLocation(t), discardLogger())
+	migratedDatabase, err := InitDB(dbtest.NewLocation(t), discardLogger())
 	if err != nil {
 		t.Fatalf("initialize database through schema migrations: %v", err)
 	}
-	t.Cleanup(func() { closeTestDatabase(t, migratedDatabase) })
-	modelDatabase := openTestDatabase(t)
+	t.Cleanup(func() { dbtest.Close(t, migratedDatabase) })
+	modelDatabase := dbtest.Open(t)
 	if err := modelDatabase.AutoMigrate(currentModels()...); err != nil {
 		t.Fatalf("create schema from current models: %v", err)
 	}
@@ -110,19 +111,19 @@ func TestSchemaMigrationIDsAreOrderedAndUnique(t *testing.T) {
 }
 
 func TestInitDBAdoptsBaselineDatabaseWithoutMigrationHistory(t *testing.T) {
-	databasePath := newTestDatabaseLocation(t)
-	baselineDatabase := openTestDatabaseAt(t, databasePath)
+	databasePath := dbtest.NewLocation(t)
+	baselineDatabase := dbtest.OpenAt(t, databasePath)
 	if err := baselineDatabase.AutoMigrate(baselineModels()...); err != nil {
 		t.Fatalf("create v1.2.0 baseline schema: %v", err)
 	}
 	seedBaselineRows(t, baselineDatabase)
-	closeTestDatabase(t, baselineDatabase)
+	dbtest.Close(t, baselineDatabase)
 
 	database, err := InitDB(databasePath, discardLogger())
 	if err != nil {
 		t.Fatalf("start on v1.2.0 database: %v", err)
 	}
-	t.Cleanup(func() { closeTestDatabase(t, database) })
+	t.Cleanup(func() { dbtest.Close(t, database) })
 
 	if history := migrationHistory(t, database); !slices.Equal(history, registeredMigrationIDs()) {
 		t.Fatalf("migration history = %v, want %v", history, registeredMigrationIDs())
@@ -154,19 +155,19 @@ func TestInitDBRejectsUnknownSchemaWithoutMigrationHistory(t *testing.T) {
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			databasePath := newTestDatabaseLocation(t)
-			unknownDatabase := openTestDatabaseAt(t, databasePath)
+			databasePath := dbtest.NewLocation(t)
+			unknownDatabase := dbtest.OpenAt(t, databasePath)
 			if err := unknownDatabase.AutoMigrate(testCase.models...); err != nil {
 				t.Fatalf("create unknown schema: %v", err)
 			}
-			closeTestDatabase(t, unknownDatabase)
+			dbtest.Close(t, unknownDatabase)
 
 			_, err := InitDB(databasePath, discardLogger())
 			if err == nil || !strings.Contains(err.Error(), "schema migration "+baselineMigrationID) || !strings.Contains(err.Error(), testCase.expectedError) {
 				t.Fatalf("start on unknown schema error = %v, want %q", err, testCase.expectedError)
 			}
 
-			inspectedDatabase := openTestDatabaseAt(t, databasePath)
+			inspectedDatabase := dbtest.OpenAt(t, databasePath)
 			if inspectedDatabase.Migrator().HasTable(&schemaMigrationRecord{}) {
 				if history := migrationHistory(t, inspectedDatabase); len(history) != 0 {
 					t.Fatalf("rejected startup recorded schema migrations %v", history)
@@ -177,7 +178,7 @@ func TestInitDBRejectsUnknownSchemaWithoutMigrationHistory(t *testing.T) {
 }
 
 func TestSchemaMigrationAddsColumnAndUniqueIndexAndKeepsRows(t *testing.T) {
-	database := openTestDatabase(t)
+	database := dbtest.Open(t)
 	if err := applySchemaMigrations(database, schemaMigrations()); err != nil {
 		t.Fatalf("apply baseline schema migration: %v", err)
 	}
@@ -205,7 +206,7 @@ func TestSchemaMigrationAddsColumnAndUniqueIndexAndKeepsRows(t *testing.T) {
 }
 
 func TestFailedSchemaMigrationChangesNoData(t *testing.T) {
-	database := openTestDatabase(t)
+	database := dbtest.Open(t)
 	if err := applySchemaMigrations(database, schemaMigrations()); err != nil {
 		t.Fatalf("apply baseline schema migration: %v", err)
 	}
@@ -223,7 +224,7 @@ func TestFailedSchemaMigrationChangesNoData(t *testing.T) {
 }
 
 func TestModelChangeWithoutSchemaMigrationStopsStartup(t *testing.T) {
-	database := openTestDatabase(t)
+	database := dbtest.Open(t)
 	changedModels := make([]interface{}, 0, len(managedSchemaModels()))
 	for _, schemaModel := range managedSchemaModels() {
 		if _, isTenant := schemaModel.(*tenant.Tenant); isTenant {
@@ -239,8 +240,8 @@ func TestModelChangeWithoutSchemaMigrationStopsStartup(t *testing.T) {
 }
 
 func TestBaselineSchemaMigrationReportsTableInspectionFailure(t *testing.T) {
-	database := openTestDatabase(t)
-	closeTestDatabase(t, database)
+	database := dbtest.Open(t)
+	dbtest.Close(t, database)
 	err := baselineSchemaMigration(baselineModels())(database)
 	if err == nil || !strings.Contains(err.Error(), "inspect database schema") {
 		t.Fatalf("baseline table inspection error = %v", err)

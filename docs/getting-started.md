@@ -8,8 +8,7 @@
 - An external SMTP account for tenant creation and notification email.
 - Twilio credentials when SMS is required.
 
-SQLite is embedded through the Go driver.
-A separate database service is not required.
+Pingwin opens its database at `DATABASE_PATH` through the GORM driver.
 SMTP submission additionally requires a verified sender domain and public TLS for an external client.
 The [SMTP setup guide](smtp-setup.md) covers DNS and listener configuration.
 
@@ -57,7 +56,7 @@ The browser loads shared `mpr-ui` assets from their configured network URLs.
 An SMTP port mapping does not enable its listener.
 The local private inputs disable both SMTP listeners until the SMTP setup procedure is completed.
 
-Compose retains SQLite in the `pinguin-data` volume declaration.
+Compose keeps the database in the `pinguin-data` volume declaration.
 Docker can prefix the actual volume name with the Compose project name.
 The image declares `/web` as a separate UI volume.
 Compose mounts the `pingwin-web` volume at `/web` for Pingwin and ghttp.
@@ -153,7 +152,7 @@ For development, `go run ./cmd/server` is the direct source command.
 The native server listens on `:50051`.
 An empty database receives the managed schema.
 
-Run one server for each SQLite database.
+Run one server for each database.
 Native use with HTTP still requires the configured TAuth service and browser assets.
 A separate empty database starts with zero tenants.
 Tenant creation and an API key must precede its first gRPC request.

@@ -7,7 +7,7 @@
 - Static browser assets run separately. Production declares GitHub Pages at `https://pingwin.mprlab.com`. Local development uses the ghttp container on port `8080` and the Pingwin HTTP API on port `8081`.
 - The database stores tenants, delivery profiles, API credential digests, notifications, attachments, SMTP sender domains, SMTP identities, and forwarding routes.
 - A new database can start with zero tenants.
-- Pingwin accesses the database only through GORM. Only the GORM driver in `internal/db/driver.go` depends on the database engine.
+- Pingwin accesses the database only through GORM. Only the GORM driver in `internal/db/driver` depends on the database engine.
 - Server startup applies pending [schema migrations](docs/development.md#schema-migrations) in one transaction and records them in the `schema_migrations` table. It then rejects any database that does not have the exact current schema.
 - Tenant configuration changes take effect from the database without a service restart.
 

@@ -111,6 +111,40 @@ The active [ISSUES.md](ISSUES.md) file contains current work.
 
 ## Improvements
 
+- [x] [I012] (P1) {I011} Keep the database engine code in the GORM driver package
+  Goal:
+  Pingwin can change its database engine with a change to the GORM driver package only.
+  Code, tests, and documentation in other packages do not name a database engine or use its special behavior.
+  Requirements:
+  - Move the GORM driver code into the `internal/db/driver` package.
+  - Import a GORM driver and use `gorm.Open` only in the `internal/db/driver` package.
+  - Open each test database through the `internal/db/dbtest` package.
+  - Remove the test settings and the error checks that apply to one database engine only.
+  - Use GORM callbacks to make the storage failures that tests made with database engine locks.
+  - Move the tests of driver settings into the `internal/db/driver` package.
+  - List the engine module path prefixes in the `internal/db/driver` package. Only that package can import these modules.
+  - Import the `internal/db/driver` package only in `internal/db` and `internal/db/dbtest`. Import `internal/db/dbtest` only in tests.
+  - Remove the engine names from the repository documentation.
+  - Do not change the copied third-party dependency notes or the quoted settings of other services.
+  - Record the database engine rule in the `Database Access` section of the repository policy.
+  Deliverables:
+  - The `internal/db/driver` and `internal/db/dbtest` packages.
+  - Changed tests in each package that opens a database.
+  - A contract test that rejects engine module imports, GORM driver imports, and `gorm.Open` uses in other packages.
+  - Changed documentation, terminology, and repository policy.
+  Validation:
+  - Verify that the contract test rejects an engine module import, a driver import, and a `gorm.Open` use in other packages.
+  - Verify that the changed documentation does not name a database engine.
+  - Run `make test-integration`.
+  - Run `make ci`.
+  Validation: Only `internal/db/driver` imports the engine modules and a GORM driver, and only it uses `gorm.Open`.
+  Validation: Tests in other packages open each database through `internal/db/dbtest`. These tests do not use special database locations or connection limits.
+  Validation: The SMTP AUTH integration tests make storage failures with GORM callbacks.
+  Validation: A test file with an engine module import and a driver package import caused errors in the contract test.
+  Validation: The changed documentation does not name a database engine.
+  Validation: `make test-integration` passed.
+  Validation: `make ci` passed with 100.0% Go statement coverage.
+
 - [x] [I011] (P1) Apply schema migrations before the server starts
   Goal:
   Pingwin can start a new release on a database that contains data and keep all data.

@@ -109,8 +109,10 @@ Give each term one meaning. Use the same term for the same concept in all docume
 - `base64url`: The URL-safe Base64 encoding without padding.
 - `baseline schema`: The frozen schema that the first schema migration makes or validates.
 - `data conversion`: A bounded operation that moves persisted data into the current schema.
+- `database engine`: The database software that stores Pingwin data. Only the GORM driver depends on it.
 - `delivery profile`: A tenant record that contains email or SMS provider configuration.
 - `GORM`: The Go library that Pingwin uses for database access.
+- `GORM driver`: The `internal/db/driver` package, which connects GORM to the database engine.
 - `gRPC`: The protocol that Pingwin clients use for programmatic notification requests.
 - `idempotency record`: A database record that binds a repeated create request to its first result.
 - `managed tenant`: A Pingwin tenant that its TAuth owner configures through Pingwin.
@@ -120,7 +122,6 @@ Give each term one meaning. Use the same term for the same concept in all docume
 - `Pingwin`: The repository notification service.
 - `protobuf`: The canonical source format for the Pingwin gRPC API.
 - `schema migration`: A data conversion that the server applies one time at startup and records in the migration history.
-- `SQLite`: The database engine that stores Pingwin data.
 - `SMTP forwarding`: The Pingwin capability that sends inbound messages to configured recipients.
 - `SMTP identity`: A tenant-owned sender address and its SMTP authentication credential.
 - `SMTP submission`: The Pingwin capability that accepts authenticated messages from an email client.

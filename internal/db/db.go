@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/tyemirov/pingwin/internal/db/driver"
 	"github.com/tyemirov/pingwin/internal/model"
 	"github.com/tyemirov/pingwin/internal/smtpidentity"
 	"github.com/tyemirov/pingwin/internal/tenant"
@@ -17,7 +18,7 @@ import (
 func InitDB(dbPath string, logger *slog.Logger) (*gorm.DB, error) {
 	logger.Info("Initializing database", "path", dbPath)
 
-	database, err := openDatabase(dbPath, &slogGormLogger{logger: logger})
+	database, err := driver.Open(dbPath, &slogGormLogger{logger: logger})
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +73,7 @@ func databaseTables(database *gorm.DB) (map[string]struct{}, error) {
 	}
 	tables := make(map[string]struct{}, len(tableNames))
 	for _, tableName := range tableNames {
-		if _, driverOwned := driverOwnedTables[tableName]; !driverOwned {
+		if !driver.OwnsTable(tableName) {
 			tables[tableName] = struct{}{}
 		}
 	}

@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/tyemirov/pingwin/internal/config"
+	"github.com/tyemirov/pingwin/internal/db/dbtest"
 	"github.com/tyemirov/pingwin/internal/httpapi"
 	"github.com/tyemirov/pingwin/internal/model"
 	"github.com/tyemirov/pingwin/internal/service"
@@ -1000,21 +1000,7 @@ func TestServeGRPCBuildsServer(testHandle *testing.T) {
 
 func newServerTestDatabase(testHandle *testing.T) *gorm.DB {
 	testHandle.Helper()
-	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		testHandle.Fatalf("open database: %v", err)
-	}
-	databaseHandle, handleErr := database.DB()
-	if handleErr != nil {
-		testHandle.Fatalf("database handle: %v", handleErr)
-	}
-	databaseHandle.SetMaxOpenConns(1)
-	testHandle.Cleanup(func() {
-		if closeErr := databaseHandle.Close(); closeErr != nil {
-			testHandle.Errorf("close database: %v", closeErr)
-		}
-	})
-	return database
+	return dbtest.Open(testHandle)
 }
 
 func newCredentialTestRepository(testHandle *testing.T) (*tenant.Repository, string, *gorm.DB) {

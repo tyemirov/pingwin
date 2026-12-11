@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tyemirov/pingwin/internal/db/dbtest"
 	"github.com/tyemirov/pingwin/internal/model"
 	"github.com/tyemirov/pingwin/internal/smtpidentity"
 	"github.com/tyemirov/pingwin/internal/tenant"
@@ -335,10 +336,10 @@ func TestSlogGormLoggerOmitsInterpolatedSQLValues(t *testing.T) {
 
 func newMigratedDatabase(t *testing.T) *gorm.DB {
 	t.Helper()
-	database, err := InitDB(newTestDatabaseLocation(t), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	database, err := InitDB(dbtest.NewLocation(t), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("initialize test database: %v", err)
 	}
-	t.Cleanup(func() { closeTestDatabase(t, database) })
+	t.Cleanup(func() { dbtest.Close(t, database) })
 	return database
 }

@@ -39,6 +39,9 @@ The CLI and doctor build commands are in the [API](api.md) and [configuration](c
 | `make ci` | Run Go format checks, analysis, and the unit coverage gate. |
 
 The unit suite uses in-process protocol peers, HTTP recorders, and isolated database fixtures.
+Tests open each database through [`internal/db/dbtest`](../internal/db/dbtest/).
+A contract test in `tests/config` rejects engine module imports, GORM driver imports, and `gorm.Open` uses outside the GORM driver.
+The GORM driver lists its engine module path prefixes in [`internal/db/driver/engine_modules.txt`](../internal/db/driver/engine_modules.txt).
 Put Go integration cases in files with the `integration` build tag and use the `TestIntegration` prefix for their test functions.
 Select those checks when a change needs evidence from real component interactions.
 
@@ -75,7 +78,7 @@ When a change adds, removes, or renames a persisted field or index:
 
 Use the `transaction` argument for every statement in a migration.
 Use only GORM APIs, so a migration works with every GORM driver.
-Only [`internal/db/driver.go`](../internal/db/driver.go) and its test helpers know the database engine.
+Only the GORM driver in [`internal/db/driver`](../internal/db/driver/) knows the database engine.
 
 Never change, reorder, or remove a migration that a release contains.
 Migrations have no rollback functions. To recover from a failed migration or return to an earlier release, restore the database copy from before the deployment. The earlier binary rejects the migrated schema.

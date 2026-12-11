@@ -6,7 +6,7 @@ Their storage and retry behavior differ.
 ## Notification delivery
 
 A tenant email profile supplies SMTP host, port, username, password, and from address.
-The notification service resolves the tenant profile from SQLite before dispatch.
+The notification service resolves the tenant profile from the database before dispatch.
 An optional tenant Twilio profile supplies SMS account credentials and a from number.
 Shared SMTP listener profiles do not replace the tenant notification profile.
 
@@ -24,7 +24,7 @@ Status `errored` can be transient or exhausted.
 The retry count and configured limit distinguish those conditions.
 Neither `sent` nor the provider response establishes final receipt.
 
-SQLite stores notification metadata, recipients, subjects, message text, schedules, retry state, and attachment bytes.
+The database stores notification metadata, recipients, subjects, message text, schedules, retry state, and attachment bytes.
 Provider secrets and SMTP identity passwords have encryption at rest.
 That protection does not encrypt notification content or attachment bytes in the application schema.
 Ambiguous provider responses or a client retry after a failed database write can produce duplicate delivery.

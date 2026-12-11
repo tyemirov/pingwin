@@ -146,7 +146,7 @@ The [managed tenant contract](multitenancy-plan.md) defines routes, storage, and
 ## Current schema
 
 Pingwin has one current schema and accesses the database only through GORM.
-Changing the database engine changes only the GORM driver in [`internal/db/driver.go`](../internal/db/driver.go).
+Changing the database engine changes only the GORM driver in [`internal/db/driver`](../internal/db/driver/).
 Startup applies pending [schema migrations](development.md#schema-migrations) in one transaction, then validates the current schema.
 A database that the migrations cannot bring to the current schema is rejected.
 Take a copy of the database before you deploy a release with a new migration. The earlier release rejects the migrated schema.

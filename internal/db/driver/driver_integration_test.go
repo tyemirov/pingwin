@@ -1,29 +1,23 @@
 //go:build integration
 
-package db
+package driver
 
 import (
 	"context"
-	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/tyemirov/pingwin/internal/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
-func TestIntegrationInitDBReadersRemainAvailableDuringPendingWrite(t *testing.T) {
+func TestIntegrationDriverReadersRemainAvailableDuringPendingWrite(t *testing.T) {
 	databasePath := filepath.Join(t.TempDir(), "pingwin.db")
 	writer := newContentionDatabase(t, databasePath)
 	reader := newContentionDatabase(t, databasePath)
-	record := model.Notification{
-		TenantID:       dbTestTenantID,
-		NotificationID: "concurrent-reader",
-		Message:        "committed",
-	}
+	record := driverTestRecord{Message: "committed"}
 	if err := writer.Create(&record).Error; err != nil {
 		t.Fatalf("create record: %v", err)
 	}
@@ -31,8 +25,8 @@ func TestIntegrationInitDBReadersRemainAvailableDuringPendingWrite(t *testing.T)
 		if err := transaction.Model(&record).Update("message", "pending").Error; err != nil {
 			return err
 		}
-		var fetched model.Notification
-		if err := reader.Where(&model.Notification{NotificationID: record.NotificationID}).First(&fetched).Error; err != nil {
+		var fetched driverTestRecord
+		if err := reader.Where(&driverTestRecord{ID: record.ID}).First(&fetched).Error; err != nil {
 			return err
 		}
 		if fetched.Message != "committed" {
@@ -48,15 +42,11 @@ func TestIntegrationInitDBReadersRemainAvailableDuringPendingWrite(t *testing.T)
 	}
 }
 
-func TestIntegrationInitDBWaitsForWriterContention(t *testing.T) {
+func TestIntegrationDriverWaitsForWriterContention(t *testing.T) {
 	databasePath := filepath.Join(t.TempDir(), "pingwin.db")
 	firstWriter := newContentionDatabase(t, databasePath)
 	secondWriter := newContentionDatabase(t, databasePath)
-	record := model.Notification{
-		TenantID:       dbTestTenantID,
-		NotificationID: "concurrent-writer",
-		Message:        "original",
-	}
+	record := driverTestRecord{Message: "original"}
 	if err := firstWriter.Create(&record).Error; err != nil {
 		t.Fatalf("create record: %v", err)
 	}
@@ -87,8 +77,8 @@ func TestIntegrationInitDBWaitsForWriterContention(t *testing.T) {
 	go func() {
 		defer close(done)
 		result <- secondWriter.WithContext(ctx).
-			Model(&model.Notification{}).
-			Where(&model.Notification{TenantID: dbTestTenantID, NotificationID: record.NotificationID}).
+			Model(&driverTestRecord{}).
+			Where(&driverTestRecord{ID: record.ID}).
 			Update("message", "second writer").Error
 	}()
 	t.Cleanup(func() {
@@ -121,8 +111,8 @@ func TestIntegrationInitDBWaitsForWriterContention(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("second writer did not complete after lock release")
 	}
-	var stored model.Notification
-	if err := secondWriter.Where(&model.Notification{NotificationID: record.NotificationID}).First(&stored).Error; err != nil {
+	var stored driverTestRecord
+	if err := secondWriter.Where(&driverTestRecord{ID: record.ID}).First(&stored).Error; err != nil {
 		t.Fatalf("read second writer result: %v", err)
 	}
 	if stored.Message != "second writer" {
@@ -130,11 +120,11 @@ func TestIntegrationInitDBWaitsForWriterContention(t *testing.T) {
 	}
 }
 
-func newContentionDatabase(t *testing.T, path string) *gorm.DB {
+func newContentionDatabase(t *testing.T, location string) *gorm.DB {
 	t.Helper()
-	database, err := InitDB(path, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	database, err := Open(location, logger.Discard)
 	if err != nil {
-		t.Fatalf("initialize contention database: %v", err)
+		t.Fatalf("open contention database: %v", err)
 	}
 	handle, err := database.DB()
 	if err != nil {
@@ -146,5 +136,8 @@ func newContentionDatabase(t *testing.T, path string) *gorm.DB {
 			t.Errorf("close contention database: %v", err)
 		}
 	})
+	if err := database.AutoMigrate(&driverTestRecord{}); err != nil {
+		t.Fatalf("create contention table: %v", err)
+	}
 	return database
 }
