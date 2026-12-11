@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -240,5 +241,52 @@ func TestNewNotificationRequestAttachmentValidation(t *testing.T) {
 				t.Fatalf("expected error %v, got %v", testCase.expectedError, requestErr)
 			}
 		})
+	}
+}
+
+func TestNotificationRequestIdempotencyKey(t *testing.T) {
+	request, err := NewNotificationRequest(NotificationEmail, "user@example.com", "subject", "body", nil, nil)
+	if err != nil {
+		t.Fatalf("request error: %v", err)
+	}
+	for _, invalidKey := range []string{" job-1", "job-1\n", strings.Repeat("k", maxNotificationIdempotencyKeyLength+1)} {
+		if _, keyErr := request.WithIdempotencyKey(invalidKey); !errors.Is(keyErr, ErrNotificationIdempotencyKeyInvalid) {
+			t.Fatalf("expected invalid key error for %q, got %v", invalidKey, keyErr)
+		}
+	}
+	keyed, err := request.WithIdempotencyKey("job-1")
+	if err != nil || keyed.IdempotencyKey() != "job-1" {
+		t.Fatalf("expected keyed request, got %q (%v)", keyed.IdempotencyKey(), err)
+	}
+	if keyed.Digest() != request.Digest() {
+		t.Fatalf("expected digest to exclude the idempotency key")
+	}
+	changed, err := NewNotificationRequest(NotificationEmail, "user@example.com", "subject", "other body", nil, nil)
+	if err != nil {
+		t.Fatalf("request error: %v", err)
+	}
+	if changed.Digest() == request.Digest() {
+		t.Fatalf("expected digest to change with the message")
+	}
+}
+
+func TestNotificationRequestDigestCoversScheduleAndAttachments(t *testing.T) {
+	scheduled := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	attachment := []EmailAttachment{{Filename: "a.txt", ContentType: "text/plain", Data: []byte("a")}}
+	base, err := NewNotificationRequest(NotificationEmail, "user@example.com", "subject", "body", &scheduled, attachment)
+	if err != nil {
+		t.Fatalf("request error: %v", err)
+	}
+	otherAttachment, err := NewNotificationRequest(NotificationEmail, "user@example.com", "subject", "body", &scheduled, []EmailAttachment{{Filename: "a.txt", ContentType: "text/plain", Data: []byte("b")}})
+	if err != nil {
+		t.Fatalf("request error: %v", err)
+	}
+	later := scheduled.Add(time.Minute)
+	otherSchedule, err := NewNotificationRequest(NotificationEmail, "user@example.com", "subject", "body", &later, attachment)
+	if err != nil {
+		t.Fatalf("request error: %v", err)
+	}
+	if base.Digest() == otherAttachment.Digest() || base.Digest() == otherSchedule.Digest() {
+		t.Fatalf("expected digest to change with attachments and schedule")
 	}
 }

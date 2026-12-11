@@ -85,6 +85,10 @@ func TestNotificationRequestMessage(t *testing.T) {
 		Attachments: []*EmailAttachment{
 			{Filename: "a.txt"},
 		},
+		IdempotencyKey: "job-1",
+	}
+	if req.GetIdempotencyKey() != "job-1" {
+		t.Fatalf("unexpected idempotency key %q", req.GetIdempotencyKey())
 	}
 	if req.String() == "" {
 		t.Fatalf("String should not be empty")

@@ -29,6 +29,7 @@ Inspect email delivery receipts and forwarding links.
 | Capability | Current behavior |
 | --- | --- |
 | Schedules and retries | Pingwin stores notification records, including message content and attachments. A worker dispatches due requests and retries eligible failures with exponential backoff. |
+| Idempotent sends | `SendNotification` accepts an optional `idempotency_key` of up to 200 characters. Pingwin stores the key with the notification before it sends. A repeated key in the same tenant returns the first notification without a second send. Reuse with different content returns `ALREADY_EXISTS`. An immediate send holds its record for 5 minutes; if Pingwin stops during the send, the retry worker sends it after that time. |
 | Attachments | Email notification requests accept up to 10 attachments, 5 MiB per file, and 25 MiB total. The full gRPC message limit is 32 MiB. |
 | Tenant management | Signed-in users can create and manage their own Pingwin tenants. Each tenant has one rotatable API key. |
 | SMTP submission | Verify sender domains and create credentials for individual sender addresses. Delivery uses an upstream relay or connects directly to recipient mail servers. |

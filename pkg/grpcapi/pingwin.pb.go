@@ -195,8 +195,11 @@ type NotificationRequest struct {
 	Message          string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
 	ScheduledTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=scheduled_time,json=scheduledTime,proto3" json:"scheduled_time,omitempty"`
 	Attachments      []*EmailAttachment     `protobuf:"bytes,6,rep,name=attachments,proto3" json:"attachments,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Optional. A repeated key within one tenant returns the first notification
+	// instead of sending again. Reuse with a different request is rejected.
+	IdempotencyKey string `protobuf:"bytes,8,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *NotificationRequest) Reset() {
@@ -269,6 +272,13 @@ func (x *NotificationRequest) GetAttachments() []*EmailAttachment {
 		return x.Attachments
 	}
 	return nil
+}
+
+func (x *NotificationRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
 }
 
 // Response returned after sending (or when retrieving) a notification.
@@ -645,14 +655,15 @@ const file_pkg_proto_pingwin_proto_rawDesc = "" +
 	"\x0fEmailAttachment\x12\x1a\n" +
 	"\bfilename\x18\x01 \x01(\tR\bfilename\x12!\n" +
 	"\fcontent_type\x18\x02 \x01(\tR\vcontentType\x12\x12\n" +
-	"\x04data\x18\x03 \x01(\fR\x04data\"\xbf\x02\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data\"\xe8\x02\n" +
 	"\x13NotificationRequest\x12F\n" +
 	"\x11notification_type\x18\x01 \x01(\x0e2\x19.pingwin.NotificationTypeR\x10notificationType\x12\x1c\n" +
 	"\trecipient\x18\x02 \x01(\tR\trecipient\x12\x18\n" +
 	"\asubject\x18\x03 \x01(\tR\asubject\x12\x18\n" +
 	"\amessage\x18\x04 \x01(\tR\amessage\x12A\n" +
 	"\x0escheduled_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\rscheduledTime\x12:\n" +
-	"\vattachments\x18\x06 \x03(\v2\x18.pingwin.EmailAttachmentR\vattachmentsJ\x04\b\a\x10\bR\ttenant_id\"\xa1\x04\n" +
+	"\vattachments\x18\x06 \x03(\v2\x18.pingwin.EmailAttachmentR\vattachments\x12'\n" +
+	"\x0fidempotency_key\x18\b \x01(\tR\x0eidempotencyKeyJ\x04\b\a\x10\bR\ttenant_id\"\xa1\x04\n" +
 	"\x14NotificationResponse\x12'\n" +
 	"\x0fnotification_id\x18\x01 \x01(\tR\x0enotificationId\x12F\n" +
 	"\x11notification_type\x18\x02 \x01(\x0e2\x19.pingwin.NotificationTypeR\x10notificationType\x12\x1c\n" +

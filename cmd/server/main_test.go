@@ -422,6 +422,28 @@ func TestNotificationServiceServerValidationAndServiceErrors(testHandle *testing
 			})
 			return err
 		}, code: codes.Unknown},
+		{name: "send invalid idempotency key", call: func() error {
+			_, err := server.SendNotification(ctx, &grpcapi.NotificationRequest{
+				NotificationType: grpcapi.NotificationType_SMS,
+				Recipient:        "+15551234567",
+				Message:          "Body",
+				IdempotencyKey:   " job-1",
+			})
+			return err
+		}, code: codes.InvalidArgument},
+		{name: "send idempotency conflict", call: func() error {
+			conflictServer := &notificationServiceServer{
+				notificationService: &recordingNotificationService{err: model.ErrNotificationIdempotencyConflict},
+				logger:              slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{})),
+			}
+			_, err := conflictServer.SendNotification(ctx, &grpcapi.NotificationRequest{
+				NotificationType: grpcapi.NotificationType_SMS,
+				Recipient:        "+15551234567",
+				Message:          "Body",
+				IdempotencyKey:   "job-1",
+			})
+			return err
+		}, code: codes.AlreadyExists},
 		{name: "status missing id", call: func() error {
 			_, err := server.GetNotificationStatus(ctx, &grpcapi.GetNotificationStatusRequest{NotificationId: " "})
 			return err
