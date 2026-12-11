@@ -1,6 +1,9 @@
 package model
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -18,6 +21,7 @@ const (
 	wrapWithIndexTemplate                = "%w: " + attachmentIndexTemplate
 	wrapWithFilenameTemplate             = "%w: " + attachmentFilenameTemplate
 	wrapWithMaxTemplate                  = "%w: " + attachmentMaxTemplate
+	maxNotificationIdempotencyKeyLength  = 200
 )
 
 var (
@@ -39,6 +43,10 @@ var (
 	ErrNotificationAttachmentTooLarge = errors.New("notification.request.attachment_size_exceeded")
 	// ErrNotificationAttachmentsTooLarge indicates attachments exceed the total size limit.
 	ErrNotificationAttachmentsTooLarge = errors.New("notification.request.attachments_total_size_exceeded")
+	// ErrNotificationIdempotencyKeyInvalid indicates a blank-padded or oversized idempotency key.
+	ErrNotificationIdempotencyKeyInvalid = errors.New("notification.request.idempotency_key_invalid")
+	// ErrNotificationIdempotencyConflict indicates reuse of an idempotency key with a different request.
+	ErrNotificationIdempotencyConflict = errors.New("notification.idempotency_conflict")
 )
 
 // NewNotificationRequest validates and normalizes a notification request payload.
@@ -71,6 +79,55 @@ func NewNotificationRequest(notificationType NotificationType, recipient string,
 		scheduledFor:     normalizedSchedule,
 		attachments:      normalizedAttachments,
 	}, nil
+}
+
+// WithIdempotencyKey returns a copy of the request bound to a tenant-scoped idempotency key.
+// An empty key leaves the request unkeyed.
+func (request NotificationRequest) WithIdempotencyKey(idempotencyKey string) (NotificationRequest, error) {
+	if idempotencyKey != strings.TrimSpace(idempotencyKey) || len(idempotencyKey) > maxNotificationIdempotencyKeyLength {
+		return NotificationRequest{}, ErrNotificationIdempotencyKeyInvalid
+	}
+	request.idempotencyKey = idempotencyKey
+	return request, nil
+}
+
+// IdempotencyKey returns the tenant-scoped idempotency key, or an empty string.
+func (request NotificationRequest) IdempotencyKey() string {
+	return request.idempotencyKey
+}
+
+func (request NotificationRequest) idempotencyKeyPointer() *string {
+	if request.idempotencyKey == "" {
+		return nil
+	}
+	key := request.idempotencyKey
+	return &key
+}
+
+type notificationRequestDigestPayload struct {
+	NotificationType NotificationType  `json:"notification_type"`
+	Recipient        string            `json:"recipient"`
+	Subject          string            `json:"subject"`
+	Message          string            `json:"message"`
+	ScheduledFor     *time.Time        `json:"scheduled_for"`
+	Attachments      []EmailAttachment `json:"attachments"`
+}
+
+// Digest identifies the normalized request content, excluding the idempotency key.
+func (request NotificationRequest) Digest() string {
+	encoded, err := json.Marshal(notificationRequestDigestPayload{
+		NotificationType: request.notificationType,
+		Recipient:        request.recipient,
+		Subject:          request.subject,
+		Message:          request.message,
+		ScheduledFor:     request.scheduledFor,
+		Attachments:      request.attachments,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("notification request digest: %v", err))
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:])
 }
 
 // NotificationType returns the request notification type.

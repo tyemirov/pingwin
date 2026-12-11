@@ -35,6 +35,10 @@ type NotificationService interface {
 	StartRetryWorker(ctx context.Context)
 }
 
+// immediateDispatchLease bounds how long an in-flight immediate send holds its row
+// before the retry worker may treat it as unsent.
+const immediateDispatchLease = 5 * time.Minute
+
 var (
 	ErrSMSDisabled             = errors.New("sms delivery disabled: missing Twilio credentials")
 	ErrNotificationNotEditable = errors.New("notification must be queued before editing")
@@ -91,63 +95,67 @@ func (serviceInstance *notificationServiceImpl) SendNotification(ctx context.Con
 	if err != nil {
 		return model.NotificationResponse{}, err
 	}
-	recipient := request.Recipient()
-	subject := request.Subject()
-	message := request.Message()
-	attachments := request.Attachments()
-	scheduledFor := request.ScheduledFor()
+	currentTime := time.Now().UTC()
+	requestedSchedule := request.ScheduledFor()
+	shouldAttemptImmediateSend := requestedSchedule == nil || !requestedSchedule.After(currentTime)
 
 	notificationID := fmt.Sprintf("notif-%d", time.Now().UnixNano())
 	newNotification := model.NewNotification(notificationID, runtimeCfg.Tenant.ID, request)
 
-	currentTime := time.Now().UTC()
-
-	shouldAttemptImmediateSend := true
-	if scheduledFor != nil && scheduledFor.After(currentTime) {
-		shouldAttemptImmediateSend = false
-	}
-
-	var dispatchError error
+	var emailSender EmailSender
+	var smsSender SmsSender
 	if shouldAttemptImmediateSend {
 		switch newNotification.NotificationType {
 		case model.NotificationEmail:
-			var emailSender EmailSender
 			emailSender, err = serviceInstance.emailSenderForTenant(runtimeCfg)
 			if err != nil {
 				serviceInstance.logger.Error("Email sender unavailable", "tenant_id", runtimeCfg.Tenant.ID, "error", err)
 				return model.NotificationResponse{}, err
 			}
-			dispatchError = emailSender.SendEmail(ctx, recipient, subject, message, attachments)
-			if dispatchError == nil {
-				newNotification.Status = model.StatusSent
-				newNotification.LastAttemptedAt = currentTime
-				// When using SMTP no provider message ID is returned.
-			}
 		case model.NotificationSMS:
-			var smsSender SmsSender
 			smsSender, err = serviceInstance.smsSenderForTenant(runtimeCfg)
 			if err != nil {
 				serviceInstance.logger.Warn("SMS sender unavailable", "tenant_id", runtimeCfg.Tenant.ID, "error", err)
 				return model.NotificationResponse{}, err
 			}
-			var providerMessageID string
-			providerMessageID, dispatchError = smsSender.SendSms(ctx, recipient, message)
-			if dispatchError == nil {
-				newNotification.Status = model.StatusSent
-				newNotification.ProviderMessageID = providerMessageID
-				newNotification.LastAttemptedAt = currentTime
-			}
 		}
-		if dispatchError != nil {
-			serviceInstance.logger.Error("Immediate dispatch failed", "error", dispatchError)
-			newNotification.Status = model.StatusErrored
-			newNotification.LastAttemptedAt = currentTime
-		}
+		// Keep the reserved row away from the retry worker until this dispatch records its result.
+		dispatchLease := currentTime.Add(immediateDispatchLease)
+		newNotification.ScheduledFor = &dispatchLease
 	}
 
 	if err := model.CreateNotification(ctx, serviceInstance.database, &newNotification); err != nil {
+		if request.IdempotencyKey() != "" {
+			existing, lookupErr := model.GetNotificationByIdempotencyKey(ctx, serviceInstance.database, runtimeCfg.Tenant.ID, request.IdempotencyKey())
+			if lookupErr == nil {
+				return serviceInstance.replayIdempotentNotification(*existing, newNotification.RequestDigest)
+			}
+		}
 		serviceInstance.logger.Error("Failed to store notification", "error", err)
 		return model.NotificationResponse{}, err
+	}
+
+	if shouldAttemptImmediateSend {
+		var dispatchError error
+		switch newNotification.NotificationType {
+		case model.NotificationEmail:
+			// When using SMTP no provider message ID is returned.
+			dispatchError = emailSender.SendEmail(ctx, request.Recipient(), request.Subject(), request.Message(), request.Attachments())
+		case model.NotificationSMS:
+			newNotification.ProviderMessageID, dispatchError = smsSender.SendSms(ctx, request.Recipient(), request.Message())
+		}
+		newNotification.Status = model.StatusSent
+		if dispatchError != nil {
+			serviceInstance.logger.Error("Immediate dispatch failed", "error", dispatchError)
+			newNotification.Status = model.StatusErrored
+		}
+		newNotification.ScheduledFor = requestedSchedule
+		newNotification.LastAttemptedAt = currentTime
+		newNotification.UpdatedAt = time.Now().UTC()
+		if err := model.SaveNotification(ctx, serviceInstance.database, &newNotification); err != nil {
+			serviceInstance.logger.Error("Failed to store notification dispatch result", "error", err)
+			return model.NotificationResponse{}, err
+		}
 	}
 	serviceInstance.logger.Info(
 		"notification_persisted",
@@ -156,6 +164,18 @@ func (serviceInstance *notificationServiceImpl) SendNotification(ctx context.Con
 		"status", newNotification.Status,
 	)
 	return model.NewNotificationResponse(newNotification), nil
+}
+
+func (serviceInstance *notificationServiceImpl) replayIdempotentNotification(existing model.Notification, requestDigest string) (model.NotificationResponse, error) {
+	if existing.RequestDigest != requestDigest {
+		return model.NotificationResponse{}, model.ErrNotificationIdempotencyConflict
+	}
+	serviceInstance.logger.Info(
+		"notification_idempotent_replay",
+		"notification_id", existing.NotificationID,
+		"status", existing.Status,
+	)
+	return model.NewNotificationResponse(existing), nil
 }
 
 func (serviceInstance *notificationServiceImpl) GetNotificationStatus(ctx context.Context, notificationID string) (model.NotificationResponse, error) {

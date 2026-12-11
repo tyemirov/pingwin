@@ -175,6 +175,12 @@ The active [ISSUES.md](ISSUES.md) file contains current work.
   - The manifest preserves the SemVer release scheme without a schema number.
   - The compiled deployment contract rejects a `schema_version` field.
 
+- [x] [I010] (P1) Accept an idempotency key on `SendNotification`
+  Goal: A client can repeat a send after a lost response without a second delivery.
+  Requirements: Bind an optional key to the tenant and the normalized request digest. Reserve the record before dispatch. Return the first notification for a repeated key. Reject reuse with different content as `ALREADY_EXISTS`. Keep an in-flight immediate send away from the retry worker.
+  Deliverables: Proto field `idempotency_key`, the GORM unique index on tenant and key, the reserve-then-dispatch service flow, tests, and README notes.
+  Validation: Unit tests cover a lost-response replay after a service restart, a conflicting reuse, a duplicate request during dispatch, the retry worker skipping the in-flight row, and unkeyed sends. `make test` and `make lint` passed.
+
 - [x] [I009] (P1) Configure the Pingwin mail subdomain
   Goal: Receive mail for `support@pingwin.mprlab.com` and forward it to `marcopoloresearchlab@gmail.com`.
   Requirements: Preserve the apex domain mail records and all unrelated tenant records.

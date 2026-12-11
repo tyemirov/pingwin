@@ -83,6 +83,9 @@ func (server *notificationServiceServer) SendNotification(ctx context.Context, r
 		scheduledFor,
 		attachments,
 	)
+	if requestError == nil {
+		modelRequest, requestError = modelRequest.WithIdempotencyKey(req.GetIdempotencyKey())
+	}
 	if requestError != nil {
 		server.logger.Error("Invalid notification request", "error", requestError)
 		return nil, status.Error(codes.InvalidArgument, requestError.Error())
@@ -100,6 +103,9 @@ func (server *notificationServiceServer) SendNotification(ctx context.Context, r
 	)
 
 	modelResponse, err := server.notificationService.SendNotification(ctx, modelRequest)
+	if errors.Is(err, model.ErrNotificationIdempotencyConflict) {
+		return nil, status.Error(codes.AlreadyExists, err.Error())
+	}
 	if err != nil {
 		server.logger.Error("Service SendNotification error", "error", err)
 		return nil, err

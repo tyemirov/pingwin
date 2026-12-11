@@ -241,8 +241,10 @@ func (filters NotificationListFilters) NormalizedStatuses() []NotificationStatus
 // You can return this directly via JSON or create a separate struct if you like.
 type Notification struct {
 	ID                uint                     `json:"-" gorm:"primaryKey"`
-	TenantID          string                   `json:"tenant_id" gorm:"index"`
+	TenantID          string                   `json:"tenant_id" gorm:"index;uniqueIndex:idx_notification_tenant_idempotency_key,priority:1"`
 	NotificationID    string                   `json:"notification_id" gorm:"index:idx_tenant_notification,unique"`
+	IdempotencyKey    *string                  `json:"-" gorm:"uniqueIndex:idx_notification_tenant_idempotency_key,priority:2"`
+	RequestDigest     string                   `json:"-"`
 	NotificationType  NotificationType         `json:"notification_type"`
 	Recipient         string                   `json:"recipient"`
 	Subject           string                   `json:"subject,omitempty"`
@@ -277,6 +279,7 @@ type NotificationRequest struct {
 	message          string
 	scheduledFor     *time.Time
 	attachments      []EmailAttachment
+	idempotencyKey   string
 }
 
 // NotificationResponse is what you'll return to the client.
@@ -314,6 +317,8 @@ func NewNotification(notificationID string, tenantID string, req NotificationReq
 		Message:          req.message,
 		Status:           StatusQueued,
 		ScheduledFor:     scheduledFor,
+		IdempotencyKey:   req.idempotencyKeyPointer(),
+		RequestDigest:    req.Digest(),
 		CreatedAt:        now,
 		UpdatedAt:        now,
 		Attachments:      convertEmailAttachments(tenantID, notificationID, req.attachments),
@@ -359,6 +364,19 @@ func GetNotificationByID(ctx context.Context, db *gorm.DB, tenantID string, noti
 	err := db.WithContext(ctx).
 		Preload("Attachments").
 		Where(&Notification{TenantID: tenantID, NotificationID: notificationID}).
+		First(&notif).Error
+	if err != nil {
+		return nil, err
+	}
+	return &notif, nil
+}
+
+// GetNotificationByIdempotencyKey loads the notification that first used a tenant idempotency key.
+func GetNotificationByIdempotencyKey(ctx context.Context, db *gorm.DB, tenantID string, idempotencyKey string) (*Notification, error) {
+	var notif Notification
+	err := db.WithContext(ctx).
+		Preload("Attachments").
+		Where(&Notification{TenantID: tenantID, IdempotencyKey: &idempotencyKey}).
 		First(&notif).Error
 	if err != nil {
 		return nil, err
