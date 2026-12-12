@@ -49,4 +49,5 @@ Preserve those contracts during shared-governance updates. Apply current agent p
 ## Repository CI Requirements
 
 Implementation changes require final full CI. Reuse equivalent successful pull-request CI for unchanged validated inputs or run `make ci` locally at the selected final checkpoint.
+GitHub Actions runs the full unit suite with `make test` for every pull request and every push to `master` through `.github/workflows/unit-tests.yml`. Keep this workflow. It is routine unit validation and does not replace the final `make ci` gate.
 For documentation and governance guidance changes, run the applicable document and Governor checks and review changed prose.

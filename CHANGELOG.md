@@ -54,6 +54,7 @@
 - Add split `configs/.env.pinguin.example` and `configs/.env.tauth.example` files for the current Compose topology.
 
 ### Testing
+- Run the full unit suite (`make test`) in GitHub Actions for every pull request and every push to `master`. Release, publication, and deployment stay with `make deploy`.
 - Make visual snapshots portable across Darwin and Linux with one canonical path, a fixed locale and timezone, and bounded anti-aliasing tolerance; add browser regressions for draft preservation, destructive-action re-entry, focus fallback, and identity metadata semantics.
 - Add Playwright acceptance at 390px, 768px, and 1440px for document width, footer clearance, semantic notification records, dialog focus restoration, DNS disclosure/copy behavior, verified-domain identity construction, and Pinguin-owned visual snapshots.
 - Add config and browser contract coverage for the current shared-shell `sessionPath` boundary and the absence of retired `authButton` YAML.

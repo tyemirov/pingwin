@@ -127,6 +127,7 @@ make ci
 ```
 
 `make ci` checks formatting and Go analysis, then runs the unit suite with the 100% Go statement coverage gate.
+GitHub Actions runs `make test` for every pull request and every push to `master`.
 Select `make test-integration` for CLI, transport, and persistence checks.
 Select `make test-frontend` for Playwright checks through a local API with controlled authentication responses.
 The [development guide](docs/development.md) covers dependencies, test targets, protobuf generation, and visual baselines.
