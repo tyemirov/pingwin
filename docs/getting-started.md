@@ -23,25 +23,43 @@ cd pingwin
 
 ### Configure the local stack
 
-1. Create `configs/.env.pingwin` and `configs/.env.tauth` with the complete [local private inputs](configuration.md#local-private-inputs).
-   Generate real keys and replace the Google client ID placeholder.
+1. Create `configs/.env.pingwin` with the complete [local private inputs](configuration.md#local-private-inputs).
+   Generate real keys.
    The tracked example values are documentation only.
 2. In `web/config-ui.yaml`, set the **Local Docker** Google `clientId` to your OAuth web client ID.
-   Use that same client ID in `TAUTH_TENANT_GOOGLE_WEB_CLIENT_ID_PINGWIN`.
 3. Authorize `http://localhost:8080` as a JavaScript origin in that Google OAuth client.
-4. Keep the browser `tenantId` and `TAUTH_TENANT_ID_PINGWIN` equal to `pingwin`.
-5. Match `TAUTH_SIGNING_KEY` with `TAUTH_TENANT_JWT_SIGNING_KEY_PINGWIN`.
-6. Match `TAUTH_COOKIE_NAME` with `TAUTH_TENANT_SESSION_COOKIE_NAME_PINGWIN`.
-7. Keep the local origin in Pingwin `HTTP_ALLOWED_ORIGIN1` and both TAuth origin inputs.
+4. Keep the local origin in Pingwin `HTTP_ALLOWED_ORIGIN1`.
    The local TAuth URL is `http://localhost:8082`.
-   Compose mounts `configs/config.tauth.yml` at `/config/config.yml`.
+
+### Local TAuth store
+
+TAuth keeps its tenants in an encrypted database and rejects tenant YAML.
+`make up` runs `scripts/local-tauth.sh` before Compose starts.
+On the first run, the script downloads the `tauth-test-fixture` tool of the TAuth release in `docker-compose.yaml`.
+The tool creates an owner, an App, and the local tenant in `.local/tauth/store`.
+The tenant uses these values:
+
+| Tenant value | Source |
+| --- | --- |
+| Tenant ID | **Local Docker** `tenantId` in `web/config-ui.yaml` |
+| Google web client ID | **Local Docker** Google `clientId` in `web/config-ui.yaml` |
+| Origin | `http://localhost:8080` |
+| Signing key | `TAUTH_SIGNING_KEY` in `configs/.env.pingwin` |
+| Session cookie name | `TAUTH_COOKIE_NAME` in `configs/.env.pingwin` |
+
+Compose mounts the store at `/tauth-fixture`, and TAuth starts with `/tauth-fixture/service.yaml`.
+Later runs reuse the store.
+If one of these values changes, the script stops.
+Run `make reset-tauth` to remove the store and its local TAuth accounts, and then run `make up`.
+The fixture tool supports macOS ARM64 and Linux AMD64.
+On another platform, set `TAUTH_TEST_FIXTURE_BIN` to the absolute path of a fixture executable.
 
 ### Start the stack
 
 Run `make up`.
 
 The `dev` profile builds Pingwin from the local Dockerfile.
-TAuth and ghttp use their published images.
+TAuth uses the pinned published image. ghttp uses its published image.
 The browser loads shared `mpr-ui` assets from their configured network URLs.
 
 | Service | Local address |
@@ -111,7 +129,7 @@ COMPOSE_PROFILE=docker make up
 COMPOSE_PROFILE=docker make down
 ```
 
-That profile still pulls TAuth and ghttp.
+That profile uses the same local TAuth store and ghttp image.
 Its Pingwin service is named `pingwin`.
 Its gRPC listener also uses `127.0.0.1:50051` on the host.
 
