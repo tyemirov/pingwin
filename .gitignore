@@ -24,9 +24,7 @@ test-results/
 # env file
 .env
 .env.*
-!.env.tauth.example
 !.env.pingwin.example
-!configs/.env.tauth.example
 !configs/.env.pingwin.example
 .idea/
 bin/
@@ -34,9 +32,7 @@ tools/
 
 # Managed by gix gitignore workflow
 .env.*
-!.env.tauth.example
 !.env.pingwin.example
-!configs/.env.tauth.example
 !configs/.env.pingwin.example
 .DS_Store
 qodana.yaml
@@ -51,3 +47,4 @@ client_secret*.json
 /.mprlab/*-PLAN.md
 /_scratch/
 # END MPRLAB-GOVERNANCE
+/.local/
