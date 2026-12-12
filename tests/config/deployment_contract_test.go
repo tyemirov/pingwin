@@ -200,15 +200,19 @@ func TestProductionLifecycleUsesInstalledGateway(t *testing.T) {
 	}
 }
 
-func TestGitHubActionsWorkflowsAreDisabled(t *testing.T) {
+// TestGitHubActionsRunOnlyUnitTests keeps release, publication, and deployment out of GitHub Actions.
+// The installed Gateway owns those operations through make deploy.
+func TestGitHubActionsRunOnlyUnitTests(t *testing.T) {
+	var workflowFiles []string
 	for _, extension := range []string{"*.yml", "*.yaml"} {
-		workflowFiles, globErr := filepath.Glob(repoPath(".github", "workflows", extension))
+		matches, globErr := filepath.Glob(repoPath(".github", "workflows", extension))
 		if globErr != nil {
 			t.Fatalf("glob workflow files: %v", globErr)
 		}
-		if len(workflowFiles) != 0 {
-			t.Fatalf("expected no GitHub Actions workflow files, got %v", workflowFiles)
-		}
+		workflowFiles = append(workflowFiles, matches...)
+	}
+	if expected := []string{repoPath(unitTestWorkflowPath)}; !slices.Equal(workflowFiles, expected) {
+		t.Fatalf("expected only the unit test workflow %v, got %v", expected, workflowFiles)
 	}
 }
 

@@ -50,7 +50,7 @@ The [delivery-history guide](ses-delivery-logging.md#pingwin-ui-and-runtime-acti
 Create `configs/.env.pingwin` with the values below.
 Replace both key placeholders with generated values before startup.
 Generate each key with `openssl rand -hex 32`.
-Keep the same TAuth signing key in both service files.
+The local TAuth tenant uses `TAUTH_SIGNING_KEY` and `TAUTH_COOKIE_NAME` from this file.
 
 ```dotenv
 DATABASE_PATH=/app/data/pingwin.db
@@ -96,30 +96,8 @@ SMTP_FORWARDING_RELAY_USERNAME=
 SMTP_FORWARDING_RELAY_PASSWORD=
 ```
 
-Create `configs/.env.tauth` with the values below.
-Replace the Google client placeholder with your OAuth web client ID.
-Replace the signing key placeholder with the same value as `TAUTH_SIGNING_KEY`.
-
-```dotenv
-TAUTH_CONFIG_FILE=/config/config.yml
-TAUTH_LISTEN_ADDR=:8082
-TAUTH_DATABASE_URL=sqlite:///data/tauth.db
-TAUTH_ENABLE_CORS=true
-TAUTH_CORS_ORIGIN_1=http://localhost:8080
-TAUTH_CORS_EXCEPTION_1=
-TAUTH_ENABLE_TENANT_HEADER_OVERRIDE=false
-TAUTH_TENANT_ID_PINGWIN=pingwin
-TAUTH_TENANT_DISPLAY_NAME_PINGWIN=Pingwin
-TAUTH_TENANT_ORIGIN_PINGWIN=http://localhost:8080
-TAUTH_TENANT_GOOGLE_WEB_CLIENT_ID_PINGWIN=<your-google-web-client-id>
-TAUTH_TENANT_JWT_SIGNING_KEY_PINGWIN=<generated-shared-signing-key>
-TAUTH_TENANT_SESSION_COOKIE_NAME_PINGWIN=pingwin_session
-TAUTH_TENANT_REFRESH_COOKIE_NAME_PINGWIN=pingwin_refresh
-TAUTH_ALLOW_INSECURE_HTTP=true
-TAUTH_COOKIE_DOMAIN=
-```
-
 These values enable local HTTP and disable both SMTP listeners.
+TAuth has no local env file. `make up` prepares its store, as [Getting started](getting-started.md#local-tauth-store) describes.
 They are local development settings, separate from the production template.
 Tenant SMTP and Twilio credentials are entered through tenant management, rather than these environment files.
 

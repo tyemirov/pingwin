@@ -38,6 +38,9 @@ The CLI and doctor build commands are in the [API](api.md) and [configuration](c
 | `make test-delivery-frontend` | Run delivery-history and affected navigation browser scenarios. |
 | `make ci` | Run Go format checks, analysis, and the unit coverage gate. |
 
+GitHub Actions runs `make test` for every pull request and every push to `master`.
+See [GitHub automation](../.github/AUTOMATION.md).
+
 The unit suite uses in-process protocol peers, HTTP recorders, and isolated database fixtures.
 Tests open each database through [`internal/db/dbtest`](../internal/db/dbtest/).
 A contract test in `tests/config` rejects engine module imports, GORM driver imports, and `gorm.Open` uses outside the GORM driver.

@@ -15,6 +15,7 @@
 - Add backend-backed search and infinite scroll for dashboard notification events, including cursor pagination and a single top-level refresh control.
 
 ### Bug Fixes
+- Run local TAuth from a store that `make up` prepares with the TAuth fixture tool, because current TAuth rejects tenant YAML. Remove `configs/config.tauth.yml` and `configs/.env.tauth`, and pin the local TAuth image to the fixture release.
 - Stabilize release browser acceptance by restoring authenticated fixtures through the real `mpr-ui` session hint and `/auth/session` boundary, and capture the landing snapshot only after anonymous session hydration settles.
 - Preserve independent SMTP identity creation and forwarding drafts, submit destructive confirmations once, restore focus to stable lists after removed actions, and label identity metadata values.
 - Route gateway-terminated public SMTPS on port 465 to Pinguin's canonical private plaintext SMTP submission listener on port 587.
@@ -53,6 +54,7 @@
 - Add split `configs/.env.pinguin.example` and `configs/.env.tauth.example` files for the current Compose topology.
 
 ### Testing
+- Run the full unit suite (`make test`) in GitHub Actions for every pull request and every push to `master`. Release, publication, and deployment stay with `make deploy`.
 - Make visual snapshots portable across Darwin and Linux with one canonical path, a fixed locale and timezone, and bounded anti-aliasing tolerance; add browser regressions for draft preservation, destructive-action re-entry, focus fallback, and identity metadata semantics.
 - Add Playwright acceptance at 390px, 768px, and 1440px for document width, footer clearance, semantic notification records, dialog focus restoration, DNS disclosure/copy behavior, verified-domain identity construction, and Pinguin-owned visual snapshots.
 - Add config and browser contract coverage for the current shared-shell `sessionPath` boundary and the absence of retired `authButton` YAML.

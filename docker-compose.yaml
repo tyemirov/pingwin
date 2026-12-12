@@ -36,21 +36,19 @@ services:
     ports:
       - "8080:8080"
 
+  # scripts/local-tauth.sh prepares the store with the fixture of the same TAuth release.
   tauth:
-    image: ghcr.io/tyemirov/tauth:latest
+    image: ghcr.io/tyemirov/tauth:2.2.39
     container_name: tauth
     restart: unless-stopped
-    pull_policy: always
     profiles:
       - dev
       - docker
+    command: ["--config", "/tauth-fixture/service.yaml"]
     ports:
       - "8082:8082"
-    env_file:
-      - ./configs/.env.tauth
     volumes:
-      - tauth-data:/data
-      - ./configs/config.tauth.yml:/config/config.yml:ro
+      - ./.local/tauth/store:/tauth-fixture
 
   pingwin-dev:
     <<: *pingwin-service
@@ -74,7 +72,6 @@ services:
 
 volumes:
   pinguin-data:
-  tauth-data:
   pingwin-web:
     driver: local
     driver_opts:

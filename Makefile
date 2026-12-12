@@ -14,7 +14,7 @@ LONG_TIMEOUT := timeout -k 350s -s SIGKILL 350s
 COVERAGE_PROFILE ?= coverage.out
 COVERAGE_REQUIRED_TOTAL ?= 100.0%
 
-.PHONY: test-shared-ui format check-format lint test test-unit test-integration test-coverage test-frontend test-frontend-update build up down ci deploy
+.PHONY: test-shared-ui format check-format lint test test-unit test-integration test-coverage test-frontend test-frontend-update build up down reset-tauth ci deploy
 
 format:
 	$(SHORT_TIMEOUT) gofmt -w $(GO_SOURCES)
@@ -70,10 +70,15 @@ generate-proto:
 	$(SHORT_TIMEOUT) protoc --go_out=. --go_opt=module=github.com/tyemirov/pingwin --go-grpc_out=. --go-grpc_opt=module=github.com/tyemirov/pingwin pkg/proto/pingwin.proto
 
 up:
+	$(LONG_TIMEOUT) bash scripts/local-tauth.sh
 	$(LONG_TIMEOUT) $(DOCKER_COMPOSE) --profile $(COMPOSE_PROFILE) up -d --build
 
 down:
 	$(SHORT_TIMEOUT) $(DOCKER_COMPOSE) --profile $(COMPOSE_PROFILE) down
+
+reset-tauth:
+	$(SHORT_TIMEOUT) $(DOCKER_COMPOSE) --profile $(COMPOSE_PROFILE) rm --stop --force tauth
+	rm -rf .local/tauth/store .local/tauth/fixture-input.json
 
 ci: check-format lint test-coverage
 
