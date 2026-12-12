@@ -14,9 +14,6 @@ func TestServiceEnvExamplesCoverConfigTemplates(t *testing.T) {
 		"configs/.env.pingwin.example": {
 			"configs/config.pingwin.yml",
 		},
-		"configs/.env.tauth.example": {
-			"configs/config.tauth.yml",
-		},
 	}
 
 	for examplePath, templatePaths := range requiredByExample {

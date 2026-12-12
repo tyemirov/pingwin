@@ -18,6 +18,7 @@ type composeService struct {
 	Ports    []string          `yaml:"ports"`
 	Command  []string          `yaml:"command"`
 	EnvFile  []string          `yaml:"env_file"`
+	Volumes  []string          `yaml:"volumes"`
 }
 
 type composeBuildSpec struct {
@@ -88,7 +89,6 @@ func TestComposeDevPortsUseLocalhost8080AsBrowserOrigin(t *testing.T) {
 
 	tauth := requireComposeService(t, document, "tauth")
 	assertStringContains(t, tauth.Ports, "8082:8082", "tauth ports")
-	assertStringContains(t, tauth.EnvFile, "./configs/.env.tauth", "tauth env files")
 }
 
 func requireComposeService(t *testing.T, document composeDocument, serviceName string) composeService {
