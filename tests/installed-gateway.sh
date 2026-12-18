@@ -32,7 +32,7 @@ int main(int argc, char **argv) {
     const char *ci = getenv("CI");
     printf("ci=%s\n", ci == NULL ? "" : ci);
     printf("input=%s\n", getchar() == EOF ? "closed" : "open");
-    const char *operator_root = getenv("MPRLAB_GATEWAY_OPERATOR_ROOT");
+    const char *operator_root = getenv("FWD_OPERATOR_ROOT");
     printf("operator=%s\n", operator_root == NULL ? "" : operator_root);
     if (getenv("TEST_GATEWAY_FAILURE") != NULL) {
         fprintf(stderr, "gateway fixture failure\n");
@@ -41,10 +41,10 @@ int main(int argc, char **argv) {
     return 0;
 }
 C
-cc "$fixture_root/gateway.c" -o "$runtime_bin/mprlab-gateway"
-unset MPRLAB_GATEWAY_EXECUTABLE MAKEFLAGS MFLAGS MAKEOVERRIDES TEST_GATEWAY_FAILURE
+cc "$fixture_root/gateway.c" -o "$runtime_bin/fwd"
+unset FWD_EXECUTABLE MAKEFLAGS MFLAGS MAKEOVERRIDES TEST_GATEWAY_FAILURE
 export CI=0
-export MPRLAB_GATEWAY_OPERATOR_ROOT="$fixture_root/operator with spaces"
+export FWD_OPERATOR_ROOT="$fixture_root/operator with spaces"
 
 for obsolete_target in release publish; do
   status=0
@@ -60,11 +60,11 @@ done
 
 for operation in deploy; do
   expected="$(printf 'cwd=%s\narg=%s\narg=--app-root\narg=%s\nci=1\ninput=closed\noperator=%s' \
-    "$application_root" "$operation" "$application_root" "$MPRLAB_GATEWAY_OPERATOR_ROOT")"
+    "$application_root" "$operation" "$application_root" "$FWD_OPERATOR_ROOT")"
   for selection in path explicit; do
     arguments=()
     if [ "$selection" = explicit ]; then
-      arguments+=("MPRLAB_GATEWAY_EXECUTABLE=$runtime_bin/mprlab-gateway")
+      arguments+=("FWD_EXECUTABLE=$runtime_bin/fwd")
       command_path="$tools_bin"
     else
       command_path="$runtime_bin:$tools_bin"
@@ -88,7 +88,7 @@ for operation in deploy; do
   for selection in path explicit; do
     arguments=()
     if [ "$selection" = explicit ]; then
-      arguments+=("MPRLAB_GATEWAY_EXECUTABLE=$fixture_root/missing runtime")
+      arguments+=("FWD_EXECUTABLE=$fixture_root/missing runtime")
     fi
     status=0
     PATH="$tools_bin" "$make_command" --no-print-directory -s -C "$application_root" "$operation" "${arguments[@]}" > "$fixture_root/missing.log" 2>&1 || status=$?

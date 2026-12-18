@@ -13,7 +13,7 @@ export GIT_CONFIG_COUNT=0
 exec </dev/null
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
-gateway_command="${MPRLAB_GATEWAY_EXECUTABLE:-mprlab-gateway}"
+gateway_command="${FWD_EXECUTABLE:-fwd}"
 fixture_root="$(mktemp -d)"
 trap 'rm -rf "$fixture_root"' EXIT
 fixture_root="$(cd "$fixture_root" && pwd -P)"
