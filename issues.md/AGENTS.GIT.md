@@ -39,7 +39,7 @@ Git and GitHub conventions for this repository. Use these rules whenever you cre
 - PRs are chained: target the previously opened issue branch so reviewers can follow the sequential history. Only the first PR in a sequence targets `master`.
 - PR descriptions should reference the issue ID, summarize the change, and include PLAN.md content if required by process docs.
 - Keep PRs scoped to a single issue branch. If multiple issues are in flight, each must have its own branch and PR.
-- Continuous Integration (CI) is local for this repository. Run `make ci` before review, merge, or release work.
+- Continuous Integration (CI) is local for this repository. Run focused checks before review or merge. Run `make ci` only as the mandatory full CI authority in `.mprlab/POLICY.md` allows.
 - `make release` prepares local binaries, container archives, and the Pages archive without remote writes. `make publish` publishes those prepared artifacts without deployment. `make deploy` activates the published backend and `gh-pages` content.
 
 ## File Tracking & Ignore Rules
@@ -75,4 +75,4 @@ git push -u origin bugfix/GN-58-editor-preview
 gh pr create --base master --head bugfix/GN-58-editor-preview --fill
 ```
 
-GitHub Actions are disabled for this repository. Use `make ci` for validation and `make publish` for release artifact publication.
+GitHub Actions are disabled for this repository. Use focused targets for validation and `make publish` for release artifact publication.

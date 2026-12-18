@@ -29,7 +29,7 @@ You are a staff level full stack engineer. Your task is to **re-evaluate and ref
 
 ## Testing & Tooling
 
-- Use the `Makefile` targets (`make test`, `make lint`, `make ci`) instead of ad-hoc commands. `make test` runs the Playwright harness headless; `make lint` enforces lint rules; `make ci` mirrors GitHub Actions.
+- Use focused `Makefile` targets such as `make test` and `make lint` instead of ad-hoc commands. `make test` runs the Playwright harness headless; `make lint` enforces lint rules; Run `make ci` only as the mandatory full CI authority in `.mprlab/POLICY.md` allows.
 - Run stack-specific formatters as defined in the relevant `AGENTS*` guides (for example, `go fmt` for Go or any other formatter that is required for that stack); do not introduce new formatters or override stack policies.
 - Add or update Playwright scenarios covering button → event → notification flows, cross-panel isolation, and other observable behavior. Tests are black-box and table-driven.
 - Prefix every CLI command with `timeout -k <N>s -s SIGKILL <N>s <command>`. Pick `<N>` appropriate to the task (≤30s for individual commands/tests, ≤350s for the full suite). No exceptions.
