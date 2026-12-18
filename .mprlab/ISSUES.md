@@ -49,6 +49,23 @@ The 2026-11-18 review restored all eight recurring maintenance entries.
 
 ## Improvements
 
+- [ ] [I014] (P1) Serve the gRPC API through a public TLS endpoint
+  Goal:
+  A consumer on another network sends notifications to Pingwin over TLS. The tenant API key does not go through a public network without TLS.
+  Requirements:
+  - Add a Caddy route that sends gRPC requests at a public hostname to the same-host `pingwin.grpc` endpoint with h2c transport. Caddy supplies the TLS certificate.
+  - Keep the tenant bearer API key as the authentication for gRPC requests.
+  - Add TLS transport to the Go client in `pkg/client`. The consumer states the transport. The client does not try a second transport.
+  Deliverables:
+  - The changed manifest.
+  - The changed client code with unit tests.
+  - An integration test that sends a notification through a TLS endpoint.
+  - The changed [API guide](../docs/api.md) and [deployment guide](../docs/deployment.md).
+  Validation:
+  - Before the change, a test shows that the client cannot connect to a TLS endpoint.
+  - After the change, the client sends a notification through a TLS endpoint, and a request without a valid API key gets an authentication error.
+  - Run the Governor check on the manifest.
+
 ## Maintenance
 
 - [ ] [M400R] (P2) Backlog hygiene and archive
