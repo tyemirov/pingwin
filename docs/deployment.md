@@ -120,12 +120,12 @@ The [shared UI activation record](mpr-ui-migration.md#activation) retains separa
 A clean application checkout must be synchronized with the remote default branch.
 The Gateway runtime and required operator credentials must be available.
 
-Use `MPRLAB_GATEWAY_EXECUTABLE` to select the installed Gateway command.
-The Makefile calls the installed `mprlab-gateway deploy` command.
+Use `FWD_EXECUTABLE` to select the installed Gateway command.
+The Makefile calls the installed `fwd deploy` command.
 It selects this repository's Git root through `--app-root`.
 It sets `CI=1` and closes standard input.
-Gateway reads operator files from `MPRLAB_GATEWAY_OPERATOR_ROOT`.
-Its default operator root is `$HOME/.config/mprlab-gateway`.
+Gateway reads operator files from `FWD_OPERATOR_ROOT`.
+Its default operator root is `$HOME/.config/fwd`.
 
 After the applicable production prerequisites, run the complete pipeline:
 
