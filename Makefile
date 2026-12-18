@@ -1,4 +1,4 @@
-MPRLAB_GATEWAY_EXECUTABLE ?= mprlab-gateway
+FWD_EXECUTABLE ?= fwd
 GO_SOURCES := $(shell find . -name '*.go' -not -path "./vendor/*" -not -path "./.git/*" -not -path "*/.git/*")
 UNIT_PACKAGES ?= ./...
 INTEGRATION_PACKAGES ?= ./...
@@ -88,11 +88,11 @@ deploy:
 	@set -eu; \
 	export CI=1; \
 	application_root="$$(git rev-parse --show-toplevel)"; \
-	if ! command -v "$(MPRLAB_GATEWAY_EXECUTABLE)" >/dev/null 2>&1; then \
-		printf 'Gateway runtime is unavailable: %s. Install a released runtime and add its command directory to PATH.\n' "$(MPRLAB_GATEWAY_EXECUTABLE)" >&2; \
+	if ! command -v "$(FWD_EXECUTABLE)" >/dev/null 2>&1; then \
+		printf 'Gateway runtime is unavailable: %s. Install a released runtime and add its command directory to PATH.\n' "$(FWD_EXECUTABLE)" >&2; \
 		exit 2; \
 	fi; \
-	exec "$(MPRLAB_GATEWAY_EXECUTABLE)" deploy --app-root "$${application_root}" </dev/null
+	exec "$(FWD_EXECUTABLE)" deploy --app-root "$${application_root}" </dev/null
 
 test-shared-ui:
 	CI=1 $(LONG_TIMEOUT) npm test -- shared-ui-candidate.spec.ts
