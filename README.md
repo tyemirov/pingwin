@@ -96,6 +96,8 @@ Pingwin validates the cookie on management API requests and uses the session's u
 | SMTP submission | Send as one verified identity. | Identity-specific SMTP credentials. |
 | SMTP forwarding | Receive mail for configured shared addresses. | Public listener with recipient restrictions. |
 
+For public gRPC, connect to `pingwin-api.mprlab.com:443` with TLS and a tenant API key.
+Select `tls` or `plaintext` explicitly in the [Go client and CLI](docs/api.md#grpc-contract).
 The gRPC namespace is `pingwin.NotificationService`.
 The canonical schema is [pingwin.proto](pkg/proto/pingwin.proto).
 The [API guide](docs/api.md) contains CLI examples, complete `grpcurl` commands, HTTP contracts, and notification status rules.
@@ -123,10 +125,9 @@ Run local validation through the repository Makefile. See [GitHub automation](.g
 make build
 make test
 make lint
-make ci
 ```
 
-`make ci` checks formatting and Go analysis, then runs the unit suite with the 100% Go statement coverage gate.
+During an authorized `make deploy`, FWD runs `make ci` for formatting, Go analysis and the unit suite with a 100% statement coverage gate.
 GitHub Actions runs `make test` for every pull request and every push to `master`.
 Select `make test-integration` for CLI, transport, and persistence checks.
 Select `make test-frontend` for Playwright checks through a local API with controlled authentication responses.

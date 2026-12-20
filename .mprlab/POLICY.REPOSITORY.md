@@ -2,12 +2,12 @@
 
 ## Selected Manifest Contract
 
-The operator approved the v8 source cutover for this application.
-This cutover preserves existing provider data and the permanent state-v1 contract.
+Use the FWD delivery contract. Preserve existing provider data, the deployment owner and state v1.
 
 - Keep the selected application manifest versionless.
 - Keep `owner`, `release`, and `lifecycle` as the required baseline fields.
-- Use the fixed `artifacts`, `publications`, and `targets` catalogs.
+- Select existing provider resources in `resources`, build inputs in `artifacts` and delivery results in `targets`.
+- Use the FWD offline converter to review a change from the former publication catalog. Verify each binding before the change.
 - Use explicit identity lists and ordered command lists.
 - Declare CI and execution policy in the selected manifest's `lifecycle` field.
 - Reject obsolete root collection shapes, unknown fields, and `schema_version`.
@@ -17,7 +17,7 @@ This cutover preserves existing provider data and the permanent state-v1 contrac
 Apply this section to deployment or publication work for a browser frontend.
 
 - Use GitHub Pages as the production host for each deployable browser frontend.
-- Declare the browser frontend with a `targets.github_pages.sites[]` declaration in `.mprlab/deploy/resources.yml`.
+- Bind the browser bundle to `targets.github_pages.sites[].snapshot` in `.mprlab/deploy/resources.yml`.
 - Use `gh-pages` as the publication branch.
 - The GitHub Pages repository can differ from the application repository.
 - Keep API and service routes on hostnames that differ from the website hostname.

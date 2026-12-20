@@ -130,11 +130,15 @@ make generate-proto
 Go clients import packages from the `github.com/tyemirov/pingwin` module.
 The RPC namespace is `pingwin.NotificationService`.
 
-Install the Go client from the latest source version.
+Install the client from the [released Pingwin source](api.md#go-client). Select the release tag explicitly.
+
+Run the authenticated TLS test with the recording email provider.
 
 ```bash
-go get github.com/tyemirov/pingwin/pkg/client@latest
+make test-integration INTEGRATION_PACKAGES=./cmd/server GO_TEST_FLAGS="-run ^TestIntegrationNotificationClientTLS -count=1"
 ```
+
+The test verifies rejection of an untrusted certificate, an incorrect host name and an invalid tenant key. It then sends and reads back a notification.
 
 ## Browser implementation
 

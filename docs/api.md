@@ -11,10 +11,45 @@ The API key resolves the tenant.
 The caller does not select a tenant in the protobuf request or gRPC metadata.
 The server and CLI permit gRPC messages up to 32 MiB.
 
-The local server uses plaintext gRPC.
-The CLI also uses plaintext transport.
-The deployment declaration exposes gRPC through a private LAN route.
-The [getting-started guide](getting-started.md) supplies a loopback host mapping for local Compose clients.
+The Go client and CLI require one explicit transport. A failed connection ends the request.
+
+| Destination | Address | Transport |
+| --- | --- | --- |
+| Public API | `pingwin-api.mprlab.com:443` | `tls` |
+| Same host | `pingwin-grpc:50051` | `plaintext` |
+| Private LAN | Private gateway address on port `50052` | `plaintext` |
+| [Local Compose](getting-started.md#send-the-first-notification) | `127.0.0.1:50051` | `plaintext` |
+
+TLS requires a trusted server certificate that matches the host name. The client uses the system trust store and TLS 1.2 or later.
+For plaintext, the client checks each resolved IP address before it connects. It accepts loopback and private addresses only.
+
+## Go client
+
+Use the client from the [Pingwin release](https://github.com/tyemirov/pingwin/releases) that provides this transport.
+Pass the release tag to `go get github.com/tyemirov/pingwin@<release-tag>`.
+The third argument to `client.NewSettings` selects the transport. The last two arguments set the connection and operation timeouts in seconds.
+
+```go
+func sendAndRead(ctx context.Context, logger *slog.Logger, apiKey string, request *grpcapi.NotificationRequest) (*grpcapi.NotificationResponse, error) {
+    settings, err := client.NewSettings("pingwin-api.mprlab.com:443", apiKey, client.TransportTLS, 5, 30)
+    if err != nil {
+        return nil, err
+    }
+    sender, err := client.NewNotificationClient(logger, settings)
+    if err != nil {
+        return nil, err
+    }
+    defer sender.Close()
+    accepted, err := sender.SendNotification(ctx, request)
+    if err != nil {
+        return nil, err
+    }
+    return sender.GetNotificationStatus(accepted.GetNotificationId())
+}
+```
+
+The first RPC opens the connection. Set a deadline on the send context. The status call uses the operation timeout.
+For the local server, select `client.TransportPlaintext` and the local address in the table.
 
 ## CLI
 
@@ -29,6 +64,7 @@ go build -o bin/pingwin-cli ./cmd/client
 | Flag | Purpose | Default |
 | --- | --- | --- |
 | `--grpc-server-addr` | Target gRPC endpoint | `localhost:50051` |
+| `--transport` | `tls` or `plaintext` | Required |
 | `--api-key` | Tenant API key | Required |
 | `--connection-timeout-sec` | Dial timeout in seconds | `5` |
 | `--operation-timeout-sec` | Command timeout in seconds | `30` |
@@ -37,7 +73,7 @@ go build -o bin/pingwin-cli ./cmd/client
 Send an immediate email:
 
 ```bash
-./bin/pingwin-cli send   --api-key "$PINGWIN_API_KEY"   --type email   --recipient someone@example.com   --subject "Meeting reminder"   --message "See you at 10:00"
+./bin/pingwin-cli send --grpc-server-addr pingwin-api.mprlab.com:443 --transport tls --api-key "$PINGWIN_API_KEY"   --type email   --recipient someone@example.com   --subject "Meeting reminder"   --message "See you at 10:00"
 ```
 
 `--to` is also accepted for the recipient.
@@ -52,7 +88,7 @@ Reschedule operations require a future timestamp.
 Add attachments with repeatable `--attachment` flags:
 
 ```bash
-./bin/pingwin-cli send   --api-key "$PINGWIN_API_KEY"   --type email   --recipient someone@example.com   --subject "Weekly report"   --message "See the attached report."   --attachment /tmp/report.pdf   --attachment /tmp/notes.txt::text/plain
+./bin/pingwin-cli send --grpc-server-addr pingwin-api.mprlab.com:443 --transport tls --api-key "$PINGWIN_API_KEY"   --type email   --recipient someone@example.com   --subject "Weekly report"   --message "See the attached report."   --attachment /tmp/report.pdf   --attachment /tmp/notes.txt::text/plain
 ```
 
 An attachment value is a path or `path::content-type`.
@@ -65,12 +101,13 @@ Attachments are persisted with scheduled and retry records.
 
 Run these commands from the repository root with [grpcurl](https://github.com/fullstorydev/grpcurl) installed.
 The server does not register reflection.
-Each example supplies the protobuf source and plaintext transport explicitly.
+The public endpoint uses the default TLS transport in `grpcurl`.
+Use `-plaintext` only with the local or private endpoints in the table.
 
 Send an immediate email:
 
 ```bash
-grpcurl -plaintext -import-path . -proto pkg/proto/pingwin.proto   -H "Authorization: Bearer $PINGWIN_API_KEY"   -d '{"notification_type":"EMAIL","recipient":"someone@example.com","subject":"Test email","message":"Hello from Pingwin"}'   localhost:50051 pingwin.NotificationService/SendNotification
+grpcurl -import-path . -proto pkg/proto/pingwin.proto   -H "Authorization: Bearer $PINGWIN_API_KEY"   -d '{"notification_type":"EMAIL","recipient":"someone@example.com","subject":"Test email","message":"Hello from Pingwin"}'   pingwin-api.mprlab.com:443 pingwin.NotificationService/SendNotification
 ```
 
 For scheduling, add a future RFC3339 `scheduled_time` to the JSON object.
@@ -78,13 +115,13 @@ Protobuf encodes attachment `bytes` as base64 in JSON.
 This example attaches a text file with the content `Hello` and a newline:
 
 ```bash
-grpcurl -plaintext -import-path . -proto pkg/proto/pingwin.proto   -H "Authorization: Bearer $PINGWIN_API_KEY"   -d '{"notification_type":"EMAIL","recipient":"someone@example.com","subject":"Attachment","message":"See attached text.","attachments":[{"filename":"hello.txt","content_type":"text/plain","data":"SGVsbG8K"}]}'   localhost:50051 pingwin.NotificationService/SendNotification
+grpcurl -import-path . -proto pkg/proto/pingwin.proto   -H "Authorization: Bearer $PINGWIN_API_KEY"   -d '{"notification_type":"EMAIL","recipient":"someone@example.com","subject":"Attachment","message":"See attached text.","attachments":[{"filename":"hello.txt","content_type":"text/plain","data":"SGVsbG8K"}]}'   pingwin-api.mprlab.com:443 pingwin.NotificationService/SendNotification
 ```
 
 Retrieve a returned notification ID:
 
 ```bash
-grpcurl -plaintext -import-path . -proto pkg/proto/pingwin.proto   -H "Authorization: Bearer $PINGWIN_API_KEY"   -d '{"notification_id":"<notification-id>"}'   localhost:50051 pingwin.NotificationService/GetNotificationStatus
+grpcurl -import-path . -proto pkg/proto/pingwin.proto   -H "Authorization: Bearer $PINGWIN_API_KEY"   -d '{"notification_id":"<notification-id>"}'   pingwin-api.mprlab.com:443 pingwin.NotificationService/GetNotificationStatus
 ```
 
 For large requests, supply `-max-msg-sz 33554432` to align grpcurl with the service message limit.

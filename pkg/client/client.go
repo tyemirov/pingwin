@@ -2,22 +2,35 @@ package client
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
+	"net/netip"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/tyemirov/pingwin/pkg/grpcapi"
 	"github.com/tyemirov/pingwin/pkg/grpcutil"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
-	"log/slog"
 )
 
-// ErrInvalidSettings indicates the provided Settings inputs do not meet
-// required invariants (address, token, or timeout configuration).
+// Transport selects the single protocol for a connection.
+type Transport string
+
+const (
+	// TransportTLS verifies the server name and certificate against system roots.
+	TransportTLS Transport = "tls"
+	// TransportPlaintext permits cleartext gRPC on loopback and private IPs.
+	TransportPlaintext Transport = "plaintext"
+)
+
+// ErrInvalidSettings indicates invalid connection or authentication settings.
 var ErrInvalidSettings = errors.New("invalid_client_settings")
 
 // Settings captures the reusable connection/authentication parameters for
@@ -25,13 +38,15 @@ var ErrInvalidSettings = errors.New("invalid_client_settings")
 type Settings struct {
 	serverAddress     string
 	apiKey            string
+	transport         Transport
+	credentials       credentials.TransportCredentials
 	connectionTimeout time.Duration
 	operationTimeout  time.Duration
 }
 
 // NewSettings validates and normalizes connection/authentication parameters
 // used by NotificationClient.
-func NewSettings(serverAddress string, apiKey string, connectionTimeoutSeconds int, operationTimeoutSeconds int) (Settings, error) {
+func NewSettings(serverAddress, apiKey string, transport Transport, connectionTimeoutSeconds, operationTimeoutSeconds int) (Settings, error) {
 	address := strings.TrimSpace(serverAddress)
 	if address == "" {
 		return Settings{}, fmt.Errorf("%w: empty server address", ErrInvalidSettings)
@@ -46,8 +61,19 @@ func NewSettings(serverAddress string, apiKey string, connectionTimeoutSeconds i
 	if operationTimeoutSeconds <= 0 {
 		return Settings{}, fmt.Errorf("%w: invalid operation timeout %d", ErrInvalidSettings, operationTimeoutSeconds)
 	}
+	var channelCredentials credentials.TransportCredentials
+	switch transport {
+	case TransportTLS:
+		channelCredentials = credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12})
+	case TransportPlaintext:
+		channelCredentials = insecure.NewCredentials()
+	default:
+		return Settings{}, fmt.Errorf("%w: transport must be tls or plaintext", ErrInvalidSettings)
+	}
 	return Settings{
 		serverAddress:     address,
+		transport:         transport,
+		credentials:       channelCredentials,
 		apiKey:            key,
 		connectionTimeout: time.Duration(connectionTimeoutSeconds) * time.Second,
 		operationTimeout:  time.Duration(operationTimeoutSeconds) * time.Second,
@@ -57,6 +83,11 @@ func NewSettings(serverAddress string, apiKey string, connectionTimeoutSeconds i
 // ServerAddress returns the normalized gRPC endpoint for this client.
 func (s Settings) ServerAddress() string {
 	return s.serverAddress
+}
+
+// Transport returns the caller's explicit transport selection.
+func (settings Settings) Transport() Transport {
+	return settings.transport
 }
 
 // APIKey returns the tenant API key attached to outgoing RPCs.
@@ -89,10 +120,26 @@ type NotificationClient struct {
 
 var newGRPCClient = grpc.NewClient
 
-// NewNotificationClient dials the configured server and returns a ready-to-use
-// NotificationClient.
+// Check every resolved peer before connecting, including on DNS changes.
+func requirePrivatePeer(_, address string, _ syscall.RawConn) error {
+	endpoint, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return fmt.Errorf("resolve plaintext Pingwin peer: %w", err)
+	}
+	peer := endpoint.Addr().Unmap()
+	if !peer.IsPrivate() && !peer.IsLoopback() {
+		return fmt.Errorf("plaintext Pingwin requires a private or loopback peer, got %s", peer)
+	}
+	return nil
+}
+
+// NewNotificationClient constructs a client that connects on the first RPC.
 func NewNotificationClient(logger *slog.Logger, settings Settings) (*NotificationClient, error) {
-	return newNotificationClient(logger, settings, (&net.Dialer{}).DialContext)
+	dialer := &net.Dialer{Timeout: settings.ConnectionTimeout()}
+	if settings.Transport() == TransportPlaintext {
+		dialer.Control = requirePrivatePeer
+	}
+	return newNotificationClient(logger, settings, dialer.DialContext)
 }
 
 func newNotificationClient(logger *slog.Logger, settings Settings, dialContext func(context.Context, string, string) (net.Conn, error)) (*NotificationClient, error) {
@@ -101,7 +148,7 @@ func newNotificationClient(logger *slog.Logger, settings Settings, dialContext f
 		grpc.WithContextDialer(func(ctx context.Context, addr string) (net.Conn, error) {
 			return dialContext(ctx, "tcp", addr)
 		}),
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithTransportCredentials(settings.credentials),
 		grpc.WithDefaultCallOptions(
 			grpc.MaxCallRecvMsgSize(grpcutil.MaxMessageSizeBytes),
 			grpc.MaxCallSendMsgSize(grpcutil.MaxMessageSizeBytes),

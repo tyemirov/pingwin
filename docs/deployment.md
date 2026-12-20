@@ -2,7 +2,8 @@
 
 ## Lifecycle ownership
 
-Run `make ci` for local validation.
+Use focused checks during development. The authorized deployment runs the full CI gate.
+
 The permanent production declaration is the versionless [resources manifest](../.mprlab/deploy/resources.yml).
 It declares the binary, container image, retained data, runtime capabilities, listeners, health probe, and Pages site.
 It declares private TAuth inputs.
@@ -10,13 +11,16 @@ The operator configures the TAuth tenant separately.
 The tracked production config template is [`configs/config.production.yml`](../configs/config.production.yml).
 
 The manifest selects the ignored `.mprlab/deploy/.env` through `mprlab_resources.environment.source`.
-The source field is optional when the process supplies every declared input.
-The manifest also declares the names of its private inputs.
-A process value takes precedence over the same input from the selected file.
+FWD resolves every declared variable from this file alone. Supply all declared names there.
+A missing input stops the plan before deployment.
 The Docker build context excludes the private file.
 
-The installed Gateway runtime owns lifecycle validation, sealed releases, declared publications, and runtime convergence.
-It also owns shared networks, listeners, Caddy reconciliation, and lifecycle receipts.
+The installed FWD runtime owns validation, release preparation, publication and deployment.
+Use the three-catalog contract supported by FWD v9.3.48. The application uses CalVer.
+The existing GHCR repository, four server archives and Pages snapshot retain their delivery names.
+The `pinguin` owner retains its Gateway state and the `mprlab-nginx-gateway_pinguin-data` volume.
+FWD manages shared networks, listeners, Caddy configuration and lifecycle receipts.
+
 The static browser frontend uses GitHub Pages.
 Pingwin has no separate Pages activation command.
 
@@ -115,6 +119,18 @@ These operational items remain separate from F001 source completion.
 The original converter execution and historical notification preservation remain unverified.
 The [shared UI activation record](mpr-ui-migration.md#activation) retains separate cache and hosted session checks.
 
+## Public gRPC
+
+Caddy terminates HTTPS on `pingwin-api.mprlab.com:443` with an automatic certificate.
+The `notifications` handler uses the prefix `/pingwin.NotificationService`. FWD adds the descendant matcher.
+Caddy preserves the method path and forwards the HTTP/2 request over h2c to `pingwin.grpc` at `pingwin-grpc:50051` on the same host.
+
+Pingwin authenticates the tenant bearer key. Other requests still reach `pingwin.http` at `pingwin-api:8080`.
+Both handlers share the route limit of 300 events per 10 seconds.
+
+The `pingwin.grpc.private-lan` capability keeps host port `50052` for private consumers.
+The [client guide](api.md#grpc-contract) gives the transport for each address.
+
 ## Production deployment
 
 A clean application checkout must be synchronized with the remote default branch.
@@ -127,7 +143,17 @@ It sets `CI=1` and closes standard input.
 Gateway reads operator files from `FWD_OPERATOR_ROOT`.
 Its default operator root is `$HOME/.config/fwd`.
 
-After the applicable production prerequisites, run the complete pipeline:
+Review the installed runtime and the release and deployment plans on the synchronized default branch.
+Verify the existing Gateway on `tutosh`, both SMTP listeners, the retained mount and the two HTTPS handlers.
+FWD must stop the previous service before the replacement opens its database.
+
+```bash
+fwd version --json
+fwd app-plan-release --app-root "$PWD"
+fwd app-plan-deploy --app-root "$PWD"
+```
+
+Run the authorized pipeline.
 
 ```bash
 make deploy
@@ -153,6 +179,18 @@ The shared HTTP request limit does not control this SMTP listener.
 The [SMTP setup guide](smtp-setup.md) preserves listener limits and DNS procedures.
 
 ## Public acceptance
+
+Verify the HTTP and gRPC paths separately. Run the following probes from the repository root.
+
+```bash
+curl --fail --silent --show-error https://pingwin-api.mprlab.com/healthz
+grpcurl -max-time 10 -import-path . -proto pkg/proto/pingwin.proto -d '{}' pingwin-api.mprlab.com:443 pingwin.NotificationService/GetNotificationStatus
+```
+
+The health request must return HTTP 200. The status request has no key and must return gRPC `Unauthenticated`.
+This result verifies the TLS route and authentication boundary. An authorized [send and status read](api.md#grpcurl) verifies the tenant path.
+Compare the release marker on Pages and the running service version with the selected release.
+Check the private gRPC endpoint and both SMTP greetings after the shared Caddy update.
 
 PG-386 requested a public TLS SMTP dialogue from a disposable deployment host.
 The recorded B010 checks ran from the macOS CLI. I009 records destination delivery.

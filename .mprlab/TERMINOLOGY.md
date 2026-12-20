@@ -103,6 +103,12 @@ Give each term one meaning. Use the same term for the same concept in all docume
 
 ## Repository Technical Nouns
 
+- `Caddy`: The proxy that handles public TLS connections for Pingwin.
+- `FWD`: The deployment framework that reads the selected manifest.
+- `h2c`: HTTP/2 without TLS between Caddy and the gRPC service on the same host.
+- `plaintext`: The client transport that sends unencrypted gRPC requests to a loopback or private IP address.
+- `TLS`: Transport Layer Security, the protocol that encrypts the connection and authenticates the server.
+
 - `deployment owner`: The permanent Gateway identity that owns this application's runtime resources and lifecycle history.
 - `API credential`: A tenant-bound record that authenticates a programmatic client.
 - `API key`: The bearer value that contains an API credential ID and secret.

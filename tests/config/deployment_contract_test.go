@@ -15,15 +15,44 @@ import (
 
 const deploymentManifestPath = ".mprlab/deploy/resources.yml"
 
+func TestPublicGRPCSharesTheHTTPSRouteWithTheHTTPAPI(testHandle *testing.T) {
+	var document map[string]any
+	if err := yaml.Unmarshal(readRepoFile(testHandle, filepath.FromSlash(deploymentManifestPath)), &document); err != nil {
+		testHandle.Fatal(err)
+	}
+	manifest := currentContractMap(testHandle, document["mprlab_resources"])
+	targets := currentContractMap(testHandle, manifest["targets"])
+	ingress := currentContractMap(testHandle, targets["ingress"])
+	caddy := currentContractMap(testHandle, ingress["caddy"])
+	route := currentContractDeclaration(testHandle, caddy["routes"], "pingwin-public-api")
+	requireCurrentContractValue(testHandle, "hostname", route["hostname"], "pingwin-api.mprlab.com")
+	requireCurrentContractValue(testHandle, "listener", route["listener"], "https")
+	requireCurrentContractYAML(testHandle, "tls", route["tls"], `{mode: automatic}`)
+	requireCurrentContractYAML(testHandle, "access", route["access"], `{rate_limit: {events: 300, window_seconds: 10}}`)
+	requireCurrentContractYAML(testHandle, "handlers", route["handlers"], `
+- id: notifications
+  path_prefix: /pingwin.NotificationService
+  upstream: pingwin.grpc
+  transport: {protocol: h2c, dial_timeout_seconds: 10, read_timeout_seconds: 60, response_header_timeout_seconds: 60}
+- id: default
+  path_prefix: /
+  upstream: pingwin.http
+  transport: {protocol: http, dial_timeout_seconds: 10, read_timeout_seconds: 60, response_header_timeout_seconds: 60}
+`)
+}
+
 func TestRepositoryOwnsCompleteVersionlessDeployment(t *testing.T) {
 	manifestData := readRepoFile(t, filepath.FromSlash(deploymentManifestPath))
 	manifest := currentManifestContract(t, manifestData)
 	requireCurrentContractYAML(t, "owner", manifest["owner"], `pinguin`)
-	requireCurrentContractYAML(t, "release", manifest["release"], `scheme: semver`)
+	requireCurrentContractYAML(t, "release", manifest["release"], `scheme: calver`)
 	lifecycle := currentContractMap(t, manifest["lifecycle"])
 	requireCurrentContractYAML(t, "lifecycle.defaults", lifecycle["defaults"], `timeouts: {startup: 30s, completion: 30m, readiness: 30s, request: 15s, shutdown: 5s}`)
 	requireCurrentContractYAML(t, "lifecycle.operations", lifecycle["operations"], `
 - {name: app_lifecycle.repository_read, polling: {initial: 1s, maximum: 5s, increment: 0s, multiplier: 2, attempt_limit: 360}}
+- {name: app-plan-release, polling: {initial: 1s, maximum: 5s, increment: 0s, multiplier: 2, attempt_limit: 360}}
+- {name: app-plan-publish, polling: {initial: 1s, maximum: 5s, increment: 0s, multiplier: 2, attempt_limit: 360}}
+- {name: app-plan-deploy, polling: {initial: 1s, maximum: 5s, increment: 0s, multiplier: 2, attempt_limit: 360}}
 - {name: app-release, polling: {initial: 1s, maximum: 5s, increment: 0s, multiplier: 2, attempt_limit: 360}}
 - {name: app-publish, polling: {initial: 1s, maximum: 5s, increment: 0s, multiplier: 2, attempt_limit: 360}}
 - {name: app-deploy, polling: {initial: 1s, maximum: 5s, increment: 0s, multiplier: 2, attempt_limit: 360}}
@@ -64,17 +93,28 @@ func TestRepositoryOwnsCompleteVersionlessDeployment(t *testing.T) {
 			t.Fatalf("unexpected %s artifacts: %#v", catalog, entries)
 		}
 	}
-	publications := currentContractMap(t, manifest["publications"])
-	for provider, catalog := range map[string]string{"ghcr": "images", "github_pages": "sites", "github_releases": "binaries"} {
-		if len(currentContractIndex(t, currentContractMap(t, publications[provider])[catalog], "id")) != 1 {
-			t.Fatalf("unexpected %s publications", provider)
-		}
-	}
-	const githubRepository = "tyemirov/pingwin"
-	pagesPublication := currentContractDeclaration(t, currentContractMap(t, publications["github_pages"])["sites"], "website")
-	requireCurrentContractYAML(t, "website.repository", pagesPublication["repository"], githubRepository)
-	releasePublication := currentContractDeclaration(t, currentContractMap(t, publications["github_releases"])["binaries"], "server")
-	requireCurrentContractYAML(t, "server.repository", releasePublication["repository"], githubRepository)
+	resources := currentContractMap(t, manifest["resources"])
+	requireCurrentContractYAML(t, "ghcr", resources["ghcr"], `
+repositories:
+- id: pingwin-image
+  existing: {repository: ghcr.io/tyemirov/pingwin}
+`)
+	requireCurrentContractYAML(t, "github_releases", targets["github_releases"], `
+binaries:
+- {id: server, artifact: server, repository: tyemirov/pingwin}
+`)
+	requireCurrentContractYAML(t, "github_pages", targets["github_pages"], `
+sites:
+- id: website
+  url: https://pingwin.mprlab.com/
+  snapshot:
+    artifact: website
+    binding: website
+    repository: tyemirov/pingwin
+    branch: gh-pages
+    domain: pingwin.mprlab.com
+    marker: {path: /.mprlab-release.json}
+`)
 	projects := currentContractIndex(t, currentContractMap(t, targets["docker_compose"])["projects"], "id")
 	if len(projects) != 1 {
 		t.Fatalf("unexpected Compose projects: %#v", projects)
@@ -90,6 +130,7 @@ func TestRepositoryOwnsCompleteVersionlessDeployment(t *testing.T) {
 		t.Fatalf("unexpected services: %#v", services)
 	}
 	service := services["pingwin-api"]
+	requireCurrentContractYAML(t, "pingwin-api.image", service["image"], `{artifact: pingwin-image, binding: pingwin-image, registry: pingwin-image}`)
 	requireCurrentContractYAML(t, "pingwin-api.placement", service["placement"], `group: gateway
 cardinality: one`)
 	if _, exists := service["environment_files"]; exists {
@@ -150,12 +191,7 @@ cardinality: one`)
 	if len(observations) != 2 || observations["public-health"] == nil || observations["website-health"] == nil {
 		t.Fatalf("unexpected health observations: %#v", observations)
 	}
-	if len(currentContractIndex(t, currentContractMap(t, targets["github_pages"])["sites"], "id")) != 1 {
-		t.Fatal("unexpected Pages target count")
-	}
-	if currentContractDeclaration(t, currentContractMap(t, targets["github_pages"])["sites"], "website")["publication"] != "website" {
-		t.Fatal("website target must use its declared publication")
-	}
+
 }
 
 func TestProductionLifecycleUsesInstalledGateway(t *testing.T) {
@@ -286,7 +322,7 @@ func currentManifestContract(t *testing.T, content []byte) map[string]any {
 		keys = append(keys, key)
 	}
 	slices.Sort(keys)
-	expected := []string{"artifacts", "environment", "lifecycle", "owner", "publications", "release", "targets"}
+	expected := []string{"artifacts", "environment", "lifecycle", "owner", "release", "resources", "targets"}
 	if !reflect.DeepEqual(keys, expected) {
 		t.Fatalf("selected manifest root keys=%v want=%v", keys, expected)
 	}

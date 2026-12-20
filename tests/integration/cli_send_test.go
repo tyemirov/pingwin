@@ -82,6 +82,7 @@ func TestIntegrationCLISendUsesFlagsAndToAlias(t *testing.T) {
 	cmd := exec.Command(
 		cliBinary,
 		"send",
+		"--transport", "plaintext",
 		"--grpc-server-addr", listener.Addr().String(),
 		"--api-key", "api-key-123",
 		"--type", "email",
@@ -144,6 +145,7 @@ func TestIntegrationCLISendUsesExplicitFlags(t *testing.T) {
 	cmd := exec.Command(
 		cliBinary,
 		"send",
+		"--transport", "plaintext",
 		"--grpc-server-addr", listener.Addr().String(),
 		"--api-key", "api-key-456",
 		"--type", "sms",
@@ -190,6 +192,7 @@ func TestIntegrationCLISendRejectsAttachmentsForSMS(t *testing.T) {
 	cmd := exec.Command(
 		cliBinary,
 		"send",
+		"--transport", "plaintext",
 		"--grpc-server-addr", listener.Addr().String(),
 		"--api-key", "api-key-123",
 		"--type", "sms",
@@ -231,6 +234,7 @@ func TestIntegrationCLISendRequiresSubjectForEmail(t *testing.T) {
 	cmd := exec.Command(
 		cliBinary,
 		"send",
+		"--transport", "plaintext",
 		"--grpc-server-addr", listener.Addr().String(),
 		"--api-key", "api-key-123",
 		"--type", "email",

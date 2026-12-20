@@ -39,12 +39,13 @@ func NewRootCommand(dependencies Dependencies) *cobra.Command {
 	root.PersistentFlags().Int("operation-timeout-sec", 30, "Per-command timeout in seconds")
 	root.PersistentFlags().String("log-level", "INFO", "CLI log level (DEBUG, INFO, WARN, ERROR)")
 
-	root.AddCommand(buildSendCommand(dependencies))
+	root.AddCommand(buildSendCommand(dependencies, viper.New()))
 	return root
 }
 
-func buildSendCommand(dependencies Dependencies) *cobra.Command {
+func buildSendCommand(dependencies Dependencies, provider *viper.Viper) *cobra.Command {
 	var (
+		transportInput string
 		typeInput      string
 		recipientInput string
 		subjectInput   string
@@ -57,7 +58,10 @@ func buildSendCommand(dependencies Dependencies) *cobra.Command {
 		Use:   "send",
 		Short: "Submit a notification to the Pingwin service",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			configDefaults, _ := cliConfig.Load(viper.New())
+			configDefaults, err := cliConfig.Load(provider)
+			if err != nil {
+				return fmt.Errorf("load client settings: %w", err)
+			}
 
 			serverAddress, err := valueOrConfig(cmd, "grpc-server-addr", configDefaults.ServerAddress())
 			if err != nil {
@@ -86,7 +90,7 @@ func buildSendCommand(dependencies Dependencies) *cobra.Command {
 				return err
 			}
 
-			settings, err := client.NewSettings(serverAddress, apiKey, connectionTimeoutSec, operationTimeoutSec)
+			settings, err := client.NewSettings(serverAddress, apiKey, client.Transport(transportInput), connectionTimeoutSec, operationTimeoutSec)
 			if err != nil {
 				return fmt.Errorf("invalid client settings: %w", err)
 			}
@@ -180,6 +184,7 @@ func buildSendCommand(dependencies Dependencies) *cobra.Command {
 		},
 	}
 
+	command.Flags().StringVar(&transportInput, "transport", "", "Required gRPC transport: tls or plaintext (private and loopback only)")
 	command.Flags().StringVar(&typeInput, "type", "email", "Notification type (email or sms)")
 	command.Flags().StringVar(&recipientInput, "recipient", "", "Notification recipient")
 	command.Flags().StringVar(&recipientInput, "to", "", "Alias for --recipient")

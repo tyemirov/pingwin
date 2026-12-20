@@ -4,6 +4,7 @@
 
 - Pingwin runs a gRPC notification service and an optional Gin HTTP API in one Go process.
 - The gRPC service uses port `50051`. The local HTTP API uses port `8081`.
+- Caddy terminates TLS for `pingwin-api.mprlab.com:443`. It forwards `/pingwin.NotificationService/` requests over h2c to `pingwin-grpc:50051` and other paths to `pingwin-api:8080`. The separate private LAN endpoint uses port `50052`.
 - Static browser assets run separately. Production declares GitHub Pages at `https://pingwin.mprlab.com`. Local development uses the ghttp container on port `8080` and the Pingwin HTTP API on port `8081`.
 - The database stores tenants, delivery profiles, API credential digests, notifications, attachments, SMTP sender domains, SMTP identities, and forwarding routes.
 - A new database can start with zero tenants.
