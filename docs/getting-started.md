@@ -102,12 +102,13 @@ Compose mounts the `pingwin-web` volume at `/web` for Pingwin and ghttp.
 
    ```bash
    ./bin/pingwin-cli send \
-  --grpc-server-addr 127.0.0.1:50051 \
-  --api-key "$PINGWIN_API_KEY" \
-  --type email \
-  --recipient you@example.com \
-  --subject "Pingwin first send" \
-  --message "Hello from Pingwin"
+     --grpc-server-addr 127.0.0.1:50051 \
+     --transport plaintext \
+     --api-key "$PINGWIN_API_KEY" \
+     --type email \
+     --recipient you@example.com \
+     --subject "Pingwin first send" \
+     --message "Hello from Pingwin"
    ```
 
 8. Open **Event log** and select the same tenant.

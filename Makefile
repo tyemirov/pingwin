@@ -102,7 +102,7 @@ test-installed-gateway:
 	bash tests/installed-gateway.sh
 
 test-deployment-contract:
-	$(LONG_TIMEOUT) go test ./tests/config -run '^(TestProductionLifecycleUsesInstalledGateway|TestRepositoryOwnsCompleteVersionlessDeployment)$$' -count=1
+	$(LONG_TIMEOUT) go test ./tests/config -run '^(TestPublicGRPCSharesTheHTTPSRouteWithTheHTTPAPI|TestProductionLifecycleUsesInstalledGateway|TestRepositoryOwnsCompleteVersionlessDeployment)$$' -count=1
 
 test-installed-plan:
 	$(LONG_TIMEOUT) go test -tags=integration ./tests/config -run '^TestIntegrationInstalledGatewayPlansCurrentTrackedManifest$$' -count=1

@@ -141,6 +141,27 @@ mprlab_resources:
                 initial: 1s
                 maximum: 5s
                 multiplier: 2
+            - name: app-plan-deploy
+              polling:
+                attempt_limit: 360
+                increment: 0s
+                initial: 1s
+                maximum: 5s
+                multiplier: 2
+            - name: app-plan-publish
+              polling:
+                attempt_limit: 360
+                increment: 0s
+                initial: 1s
+                maximum: 5s
+                multiplier: 2
+            - name: app-plan-release
+              polling:
+                attempt_limit: 360
+                increment: 0s
+                initial: 1s
+                maximum: 5s
+                multiplier: 2
             - name: app-publish
               polling:
                 attempt_limit: 360
@@ -165,28 +186,14 @@ mprlab_resources:
         private_inputs:
             operations: []
     owner: pinguin
-    publications:
-        ghcr:
-            images:
-                - artifact: pingwin-image
-                  id: pingwin-image
-                  repository: ghcr.io/tyemirov/pingwin
-        github_pages:
-            sites:
-                - artifact: website
-                  branch: gh-pages
-                  domain: pingwin.mprlab.com
-                  id: website
-                  marker:
-                    path: /.mprlab-release.json
-                  repository: tyemirov/pingwin
-        github_releases:
-            binaries:
-                - artifact: server
-                  id: server
-                  repository: tyemirov/pingwin
     release:
-        scheme: semver
+        scheme: calver
+    resources:
+        ghcr:
+            repositories:
+                - existing:
+                    repository: ghcr.io/tyemirov/pingwin
+                  id: pingwin-image
     targets:
         access:
             hosts:
@@ -345,7 +352,9 @@ mprlab_resources:
                           name: TAUTH_SIGNING_KEY
                       id: pingwin-api
                       image:
-                        publication: pingwin-image
+                        artifact: pingwin-image
+                        binding: pingwin-image
+                        registry: pingwin-image
                       mounts:
                         - read_only: false
                           target: /app/data
@@ -369,16 +378,28 @@ mprlab_resources:
         github_pages:
             sites:
                 - id: website
-                  publication: website
+                  snapshot:
+                    artifact: website
+                    binding: website
+                    branch: gh-pages
+                    domain: pingwin.mprlab.com
+                    marker:
+                        path: /.mprlab-release.json
+                    repository: tyemirov/pingwin
                   url: https://pingwin.mprlab.com/
+        github_releases:
+            binaries:
+                - artifact: server
+                  id: server
+                  repository: tyemirov/pingwin
         ingress:
             caddy:
                 listeners:
                     - caddy:
                         capability: caddy.layer4.tcp
                         version: 1
-                      hostname: mx.pingwin.mprlab.com
                       host_port: 8025
+                      hostname: mx.pingwin.mprlab.com
                       id: public-smtp-forwarding
                       operations:
                         - name: app-deploy
@@ -402,8 +423,8 @@ mprlab_resources:
                     - caddy:
                         capability: caddy.layer4.tls
                         version: 1
-                      hostname: pingwin-api.mprlab.com
                       host_port: 8465
+                      hostname: pingwin-api.mprlab.com
                       id: public-smtp-submission
                       operations:
                         - name: app-deploy
@@ -430,6 +451,14 @@ mprlab_resources:
                             events: 300
                             window_seconds: 10
                       handlers:
+                        - id: notifications
+                          path_prefix: /pingwin.NotificationService
+                          transport:
+                            dial_timeout_seconds: 10
+                            protocol: h2c
+                            read_timeout_seconds: 60
+                            response_header_timeout_seconds: 60
+                          upstream: pingwin.grpc
                         - id: default
                           path_prefix: /
                           transport:
@@ -440,6 +469,7 @@ mprlab_resources:
                           upstream: pingwin.http
                       hostname: pingwin-api.mprlab.com
                       id: pingwin-public-api
+                      listener: https
                       operations:
                         - name: app-deploy
                           polling:
@@ -454,6 +484,5 @@ mprlab_resources:
                             request: 30s
                             shutdown: 30s
                             startup: 1m
-                      listener: https
                       tls:
                         mode: automatic

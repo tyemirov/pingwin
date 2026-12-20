@@ -7,6 +7,7 @@
 - Preserved source repository paths and retained data identities. The deployment record reports Pingwin `v1.1.11` activation on November 12, 2026.
 
 ### Features
+- Serve the Pingwin gRPC API at `pingwin-api.mprlab.com:443` over TLS alongside the HTTP API. The Go client and CLI require an explicit transport. The private LAN endpoint remains available.
 - Add authenticated sender-domain DNS setup for SMTP relay, including exact DNS records, manual DNS checks, verified-domain identity creation, and owner-scoped relay management for non-admin users.
 - Allow admins to reopen existing SMTP relay credentials in the Gmail SMTP settings modal, with passwords stored encrypted at rest and rotation available inside the modal.
 - Add UI/API-driven inbound SMTP forwarding for shared SMTP identities, with required forwarding owners, no mailbox storage, and immediate fanout through a configured relay.

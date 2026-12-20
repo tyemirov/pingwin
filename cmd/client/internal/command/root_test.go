@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 	"github.com/tyemirov/pingwin/pkg/client"
 	"github.com/tyemirov/pingwin/pkg/grpcapi"
 )
@@ -60,7 +61,7 @@ func TestSendCommandSubmitsEmailWithScheduleAndAttachment(t *testing.T) {
 
 	command := NewRootCommand(Dependencies{
 		NewSender: func(_ *slog.Logger, settings client.Settings) (NotificationSender, io.Closer, error) {
-			if settings.ServerAddress() != "smtp.local:50051" {
+			if settings.ServerAddress() != "smtp.local:50051" || settings.Transport() != client.TransportTLS {
 				t.Fatalf("unexpected server address %s", settings.ServerAddress())
 			}
 			if settings.APIKey() != "key" {
@@ -74,6 +75,7 @@ func TestSendCommandSubmitsEmailWithScheduleAndAttachment(t *testing.T) {
 	command.SetArgs([]string{
 		"send",
 		"--grpc-server-addr", "smtp.local:50051",
+		"--transport", "tls",
 		"--api-key", "key",
 		"--connection-timeout-sec", "7",
 		"--operation-timeout-sec", "9",
@@ -122,7 +124,7 @@ func TestSendCommandUsesExplicitFlagsForSMS(t *testing.T) {
 	sender := &recordingSender{}
 	command := NewRootCommand(Dependencies{
 		NewSender: func(_ *slog.Logger, settings client.Settings) (NotificationSender, io.Closer, error) {
-			if settings.ServerAddress() != "flag.local:50051" || settings.APIKey() != "flag-key" {
+			if settings.ServerAddress() != "flag.local:50051" || settings.Transport() != client.TransportPlaintext || settings.APIKey() != "flag-key" {
 				t.Fatalf("unexpected settings from flags")
 			}
 			return sender, nil, nil
@@ -133,6 +135,7 @@ func TestSendCommandUsesExplicitFlagsForSMS(t *testing.T) {
 	command.SetArgs([]string{
 		"send",
 		"--grpc-server-addr", "flag.local:50051",
+		"--transport", "plaintext",
 		"--api-key", "flag-key",
 		"--type", "sms",
 		"--recipient", "+15551234567",
@@ -165,6 +168,8 @@ func TestSendCommandValidationErrors(t *testing.T) {
 		factoryErr error
 		wantErr    string
 	}{
+		{name: "missing transport", args: []string{"send", "--api-key", "key"}, wantErr: "transport must be tls or plaintext"},
+		{name: "unknown transport", args: validSendArgs("--transport", "auto"), wantErr: "transport must be tls or plaintext"},
 		{name: "missing API key", args: []string{"send"}, wantErr: "api-key is required"},
 		{name: "invalid timeout", args: validSendArgs("--connection-timeout-sec", "0"), wantErr: "connection-timeout-sec must be positive"},
 		{name: "invalid type", args: validSendArgs("--type", "push"), wantErr: "invalid notification type"},
@@ -248,19 +253,20 @@ func TestSendCommandDefaultSenderReportsConstructorFailure(t *testing.T) {
 	}
 }
 
-func TestSendCommandReportsEnvironmentLoadError(t *testing.T) {
-	t.Setenv("CONNECTION_TIMEOUT_SEC", "not-an-int")
-	command := NewRootCommand(Dependencies{
+func TestSendCommandReportsConfigLoadError(t *testing.T) {
+	provider := viper.New()
+	provider.Set("connection_timeout_sec", 0)
+	command := buildSendCommand(Dependencies{
 		NewSender: func(_ *slog.Logger, _ client.Settings) (NotificationSender, io.Closer, error) {
 			t.Fatalf("sender should not be constructed when config load fails")
 			return nil, nil, nil
 		},
-	})
+	}, provider)
 	command.SetOut(io.Discard)
 	command.SetErr(io.Discard)
-	command.SetArgs([]string{"send"})
-	if err := command.Execute(); err == nil {
-		t.Fatalf("expected environment config error")
+	command.SetArgs(validStandaloneSendArgs())
+	if err := command.Execute(); err == nil || !strings.Contains(err.Error(), "invalid connection timeout") {
+		t.Fatalf("expected config error, got %v", err)
 	}
 }
 
@@ -309,7 +315,7 @@ func TestSendCommandReportsInternalFlagResolutionErrors(t *testing.T) {
 					t.Fatalf("sender should not be constructed")
 					return nil, nil, nil
 				},
-			})
+			}, viper.New())
 			command.SetOut(io.Discard)
 			command.SetErr(io.Discard)
 			command.SetArgs(validStandaloneSendArgs())
@@ -468,6 +474,7 @@ func TestFlagHelpersReturnLocalInheritedAndConfigValues(t *testing.T) {
 func validSendArgs(overrides ...string) []string {
 	baseFlags := map[string]struct{}{
 		"--grpc-server-addr":       {},
+		"--transport":              {},
 		"--api-key":                {},
 		"--connection-timeout-sec": {},
 		"--operation-timeout-sec":  {},
@@ -478,6 +485,7 @@ func validSendArgs(overrides ...string) []string {
 	}
 	values := map[string]string{
 		"--grpc-server-addr":       "localhost:50051",
+		"--transport":              "plaintext",
 		"--api-key":                "key",
 		"--connection-timeout-sec": "5",
 		"--operation-timeout-sec":  "30",
@@ -492,6 +500,7 @@ func validSendArgs(overrides ...string) []string {
 	args := []string{"send"}
 	for _, flagName := range []string{
 		"--grpc-server-addr",
+		"--transport",
 		"--api-key",
 		"--connection-timeout-sec",
 		"--operation-timeout-sec",

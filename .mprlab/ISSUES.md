@@ -49,11 +49,16 @@ The 2026-11-18 review restored all eight recurring maintenance entries.
 
 ## Improvements
 
-- [ ] [I014] (P1) Serve the gRPC API through a public TLS endpoint
+- [x] [I014] (P1) Serve the gRPC API through a public TLS endpoint
   Goal:
   A consumer on another network sends notifications to Pingwin over TLS. The tenant API key does not go through a public network without TLS.
+  Context:
+  The iRoom backend moves to Google Cloud and needs this endpoint before its launch. I117 and P021 of the iRoom repository use it.
+  The public hostname `pingwin-api.mprlab.com` already has a Caddy route with an automatic certificate, but only to the HTTP API.
   Requirements:
   - Add a Caddy route that sends gRPC requests at a public hostname to the same-host `pingwin.grpc` endpoint with h2c transport. Caddy supplies the TLS certificate.
+  - Serve gRPC at `pingwin-api.mprlab.com` through a handler for the path prefix `/pingwin.NotificationService/`. Keep the HTTP API at its current paths.
+  - Keep the private LAN endpoint, because other applications use it.
   - Keep the tenant bearer API key as the authentication for gRPC requests.
   - Add TLS transport to the Go client in `pkg/client`. The consumer states the transport. The client does not try a second transport.
   Deliverables:
@@ -61,10 +66,14 @@ The 2026-11-18 review restored all eight recurring maintenance entries.
   - The changed client code with unit tests.
   - An integration test that sends a notification through a TLS endpoint.
   - The changed [API guide](../docs/api.md) and [deployment guide](../docs/deployment.md).
+  - A Pingwin release that contains the client change, and its deployment.
   Validation:
   - Before the change, a test shows that the client cannot connect to a TLS endpoint.
   - After the change, the client sends a notification through a TLS endpoint, and a request without a valid API key gets an authentication error.
   - Run the Governor check on the manifest.
+
+  The client and CLI tests passed. The test with Caddy sent a notification through TLS and read its status.
+  The server rejected an incorrect API key. Governor accepted the manifest.
 
 ## Maintenance
 

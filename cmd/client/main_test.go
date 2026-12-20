@@ -100,6 +100,7 @@ func TestRunUsesInjectedSender(t *testing.T) {
 
 	exitCode := run([]string{
 		"send",
+		"--transport", "plaintext",
 		"--grpc-server-addr", "localhost:50051",
 		"--api-key", "pgn_1_test_key",
 		"--type", "sms",
@@ -124,6 +125,7 @@ func TestRunReportsInjectedSenderFailure(t *testing.T) {
 
 	exitCode := run([]string{
 		"send",
+		"--transport", "plaintext",
 		"--grpc-server-addr", "localhost:50051",
 		"--api-key", "pgn_1_test_key",
 		"--type", "sms",
