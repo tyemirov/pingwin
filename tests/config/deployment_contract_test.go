@@ -47,7 +47,7 @@ func TestRepositoryOwnsCompleteVersionlessDeployment(t *testing.T) {
 	requireCurrentContractYAML(t, "owner", manifest["owner"], `pinguin`)
 	requireCurrentContractYAML(t, "release", manifest["release"], `scheme: calver`)
 	lifecycle := currentContractMap(t, manifest["lifecycle"])
-	requireCurrentContractYAML(t, "lifecycle.defaults", lifecycle["defaults"], `timeouts: {startup: 30s, completion: 30m, readiness: 30s, request: 15s, shutdown: 5s}`)
+	requireCurrentContractYAML(t, "lifecycle.defaults", lifecycle["defaults"], `timeouts: {request: 15s}`)
 	requireCurrentContractYAML(t, "lifecycle.operations", lifecycle["operations"], `
 - {name: app_lifecycle.repository_read, polling: {initial: 1s, maximum: 5s, increment: 0s, multiplier: 2, attempt_limit: 360}}
 - {name: app-plan-release, polling: {initial: 1s, maximum: 5s, increment: 0s, multiplier: 2, attempt_limit: 360}}
