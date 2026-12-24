@@ -118,11 +118,7 @@ mprlab_resources:
             enabled: true
         defaults:
             timeouts:
-                completion: 30m
-                readiness: 30s
                 request: 15s
-                shutdown: 5s
-                startup: 30s
         observations:
             http:
                 - expected_status: 200
@@ -410,11 +406,7 @@ mprlab_resources:
                             maximum: 10s
                             multiplier: 2
                           timeouts:
-                            completion: 30m
-                            readiness: 5m
                             request: 30s
-                            shutdown: 30s
-                            startup: 1m
                       port: 25
                       tls:
                         mode: disabled
@@ -435,11 +427,7 @@ mprlab_resources:
                             maximum: 10s
                             multiplier: 2
                           timeouts:
-                            completion: 30m
-                            readiness: 5m
                             request: 30s
-                            shutdown: 30s
-                            startup: 1m
                       port: 465
                       tls:
                         mode: automatic
@@ -479,10 +467,6 @@ mprlab_resources:
                             maximum: 10s
                             multiplier: 2
                           timeouts:
-                            completion: 30m
-                            readiness: 5m
                             request: 30s
-                            shutdown: 30s
-                            startup: 1m
                       tls:
                         mode: automatic

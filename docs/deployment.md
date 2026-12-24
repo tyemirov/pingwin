@@ -16,7 +16,7 @@ A missing input stops the plan before deployment.
 The Docker build context excludes the private file.
 
 The installed FWD runtime owns validation, release preparation, publication and deployment.
-Use the three-catalog contract supported by FWD v9.3.48. The application uses CalVer.
+Use the three-catalog contract with only `timeouts.request`, which requires a FWD release later than v9.3.55. The application uses CalVer.
 The existing GHCR repository, four server archives and Pages snapshot retain their delivery names.
 The `pinguin` owner retains its Gateway state and the `mprlab-nginx-gateway_pinguin-data` volume.
 FWD manages shared networks, listeners, Caddy configuration and lifecycle receipts.
