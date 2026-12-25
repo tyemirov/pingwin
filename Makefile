@@ -84,6 +84,10 @@ ci: check-format lint test-coverage
 
 .PHONY: deploy
 
+.PHONY: validate
+validate:
+	@"$(FWD_EXECUTABLE)" app-validate --app-root "$(CURDIR)" </dev/null
+
 deploy:
 	@set -eu; \
 	export CI=1; \
